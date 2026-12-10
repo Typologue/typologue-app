@@ -2227,6 +2227,9 @@ mod shell {
     }
 
     fn initialize(app: &tauri::App) -> Result<Application> {
+        let data = std::env::var_os("TYPOLOGUE_DATA_DIR")
+            .map(PathBuf::from)
+            .unwrap_or(app.path().app_local_data_dir().map_err(Failure::storage)?);
         #[cfg(not(target_os = "android"))]
         let bootstrap = {
             let bundled = app
@@ -2248,10 +2251,11 @@ mod shell {
         #[cfg(target_os = "android")]
         let host = app.state::<super::platform::android::Host>();
         #[cfg(target_os = "android")]
-        let bootstrap = host.prepare_pack(false)?;
-        let data = std::env::var_os("TYPOLOGUE_DATA_DIR")
-            .map(PathBuf::from)
-            .unwrap_or(app.path().app_local_data_dir().map_err(Failure::storage)?);
+        let bundled_android_pack = host.prepare_pack(false)?;
+        #[cfg(target_os = "android")]
+        let bootstrap = bundled_android_pack
+            .clone()
+            .unwrap_or_else(|| data.join("bundled-pack"));
         #[cfg(target_os = "android")]
         let platform = host.platform(&data);
         let open = |pack: &std::path::Path| {
@@ -2281,11 +2285,17 @@ mod shell {
         });
         #[cfg(target_os = "android")]
         let opened = opened.or_else(|error| {
-            if forced.is_some() || startup.pack != bootstrap || error.code != "invalid_pack" {
+            if forced.is_some()
+                || bundled_android_pack.as_ref() != Some(&startup.pack)
+                || error.code != "invalid_pack"
+            {
                 return Err(error);
             }
             eprintln!("restore the bundled Android starter pack: {error}");
-            startup = Startup::bundled(&host.prepare_pack(true)?);
+            let Some(restored) = host.prepare_pack(true)? else {
+                return Err(error);
+            };
+            startup = Startup::bundled(&restored);
             open(&startup.pack)
         });
         let mut application = opened?;

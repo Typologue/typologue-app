@@ -336,7 +336,9 @@ class MobileHost(private val activity: Activity) : Plugin(activity) {
         Thread({
             try {
                 val pack = StarterPack.prepare(context, repair)
-                invoke.resolve(JSObject().put("path", pack.absolutePath))
+                val reply = JSObject()
+                if (pack != null) reply.put("path", pack.absolutePath)
+                invoke.resolve(reply)
             } catch (error: Exception) {
                 invoke.reject("Cannot prepare the packaged starter pack", error)
             }

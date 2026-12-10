@@ -47,10 +47,18 @@ case "${2:-1.5b}" in
     ;;
   *) printf 'Select model tier 0.5b, 1.5b, or 4b.\n' >&2; exit 2 ;;
 esac
-model_root="$app/../resources/language-models/$model_directory"
+models_dir="${TYPOLOGUE_MODELS_DIR:-}"
+if [[ -z "$models_dir" ]]; then
+  if [[ -d "$app/../resources/language-models" ]]; then
+    models_dir="$app/../resources/language-models"
+  else
+    models_dir="$app/../typologue-resources/language-models"
+  fi
+fi
+model_root="$models_dir/$model_directory"
 weights="$model_root/$model_file"
 if [[ ! -s "$weights" || ! -s "$model_root/LICENSE" ]]; then
-  printf 'Run resources/scripts/fetch.py --models to obtain the model and its license.\n' >&2
+  printf 'Obtain the model and license via typologue-resources scripts/fetch.py --models or set TYPOLOGUE_MODELS_DIR.\n' >&2
   exit 2
 fi
 if [[ ! -x "$sysroot/usr/bin/gcc" || ! -x "$sysroot/usr/bin/g++" ]]; then

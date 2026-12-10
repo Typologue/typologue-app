@@ -155,19 +155,18 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(typologue_mobile_speech)");
     println!("cargo:rustc-check-cfg=cfg(typologue_mobile_speech_espeak)");
     println!("cargo:rustc-check-cfg=cfg(typologue_mobile_inference)");
-    for path in [
-        "../../.git/HEAD",
-        "../../.git/index",
-        "../../.git/packed-refs",
-    ] {
-        if Path::new(path).exists() {
-            println!("cargo:rerun-if-changed={path}");
+    if let Some(git_dir) = output("git", &["rev-parse", "--git-dir"]) {
+        for entry in ["HEAD", "index", "packed-refs"] {
+            let path = Path::new(&git_dir).join(entry);
+            if path.exists() {
+                println!("cargo:rerun-if-changed={}", path.display());
+            }
         }
-    }
-    if let Some(branch) = output("git", &["symbolic-ref", "--quiet", "HEAD"]) {
-        let reference = format!("../../.git/{branch}");
-        if Path::new(&reference).exists() {
-            println!("cargo:rerun-if-changed={reference}");
+        if let Some(branch) = output("git", &["symbolic-ref", "--quiet", "HEAD"]) {
+            let reference = Path::new(&git_dir).join(branch);
+            if reference.exists() {
+                println!("cargo:rerun-if-changed={}", reference.display());
+            }
         }
     }
     println!("cargo:rerun-if-env-changed=TYPOLOGUE_FRONTEND");

@@ -100,7 +100,7 @@ function publishBrowserPackage(plan, executable) {
     cpSync(executable, join(packageRoot, plan.executable));
     cpSync(join(stage, 'ui'), join(packageRoot, 'ui'), {recursive: true});
     const archive = join(staging, name);
-    run('tar', ['-cf', archive, '-C', packageRoot, '.']);
+    run('tar', ['-cf', name, '-C', 'package', '.'], staging);
     const destination = join(artifacts, name);
     renameSync(archive, destination);
     process.stdout.write(`Browser package: ${destination}\n`);
@@ -203,13 +203,17 @@ try {
     stageMobileRuntime('android', `${abi}-linux-android`, 'translation');
     stageMobileRuntime('android', `${abi}-linux-android`, 'speech');
     stageMobileRuntime('android', `${abi}-linux-android`, 'inference');
+    rmSync(join(app, 'src-tauri/gen/android/app/src/main/assets/pack'), {recursive: true, force: true});
     const profile = flags.has('--debug') ? 'debug' : 'release';
     const arguments_ = ['android', 'build', '--ci', '--apk', '--target', abi];
     if (flags.has('--debug')) arguments_.push('--debug');
     runNode('@tauri-apps/cli/tauri.js', arguments_);
     const config = JSON.parse(readFileSync(join(app, 'src-tauri/tauri.conf.json'), 'utf8'));
     const gradle = join(app, 'src-tauri/gen/android/app/build/outputs/apk/universal', profile);
-    const source = join(gradle, profile === 'debug' ? 'app-universal-debug.apk' : 'app-universal-release-unsigned.apk');
+    const releaseApk = join(gradle, 'app-universal-release.apk');
+    const source = profile === 'debug'
+      ? join(gradle, 'app-universal-debug.apk')
+      : (existsSync(releaseApk) ? releaseApk : join(gradle, 'app-universal-release-unsigned.apk'));
     const artifacts = join(app, 'artifacts/android', frontend, profile);
     mkdirSync(artifacts, {recursive: true});
     cpSync(source, join(artifacts, `${config.productName}_${config.version}_${abi}-${frontend}.apk`));

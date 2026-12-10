@@ -21,12 +21,20 @@ esac
 app="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 tier="$1"
 model="Qwen2.5-${tier%b}B"
-source="$app/../resources/language-models/qwen2.5-$tier"
+models_dir="${TYPOLOGUE_MODELS_DIR:-}"
+if [[ -z "$models_dir" ]]; then
+  if [[ -d "$app/../resources/language-models" ]]; then
+    models_dir="$app/../resources/language-models"
+  else
+    models_dir="$app/../typologue-resources/language-models"
+  fi
+fi
+source="$models_dir/qwen2.5-$tier"
 weights="$source/qwen2.5-$tier-instruct-q4_k_m.gguf"
 license="$source/LICENSE"
 output="${TYPOLOGUE_MOBILE_INFERENCE_OUTPUT:-$app/artifacts/mobile-inference}"
 if [[ ! -s "$weights" || ! -s "$license" ]]; then
-  printf 'Run resources/scripts/fetch.py --models to obtain the model and its license.\n' >&2
+  printf 'Obtain the model and license via typologue-resources scripts/fetch.py --models or set TYPOLOGUE_MODELS_DIR.\n' >&2
   exit 2
 fi
 mkdir -p -- "$output"

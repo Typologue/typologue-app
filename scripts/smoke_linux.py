@@ -13210,7 +13210,7 @@ def main():
             import io
             import tarfile
 
-            pack = binary.parent / "pack"
+            pack = Path(os.environ.get("TYPOLOGUE_PACK_DIR") or (binary.parent / "pack"))
             manifest = json.loads((pack / "manifest.json").read_text(encoding="utf-8"))
             manifest["revision"] += 1
             release_copy = temp / "study" / "installed-packs" / f"{manifest['id']}@{manifest['revision']}"
@@ -13226,7 +13226,8 @@ def main():
             env.pop("TYPOLOGUE_PACK_DIR", None)
         if args.reading_layout:
             pack = temp / "reading-pack"
-            shutil.copytree(binary.parent / "pack", pack)
+            source_pack = Path(os.environ.get("TYPOLOGUE_PACK_DIR") or (binary.parent / "pack"))
+            shutil.copytree(source_pack, pack)
             dictionary = pack / "dictionary.sqlite3"
             with sqlite3.connect(dictionary) as db:
                 db.execute("INSERT INTO senses VALUES (?,?,?,?,?,?,?,?,?)",

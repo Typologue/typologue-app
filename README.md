@@ -51,7 +51,7 @@ Install the Xcode Command Line Tools and make Git, Node.js 22 or newer, and `rus
 ```sh
 xcode-select --install
 rustup toolchain install 1.100.1 --profile minimal --component rustfmt
-npm --prefix app ci
+npm ci
 ```
 
 For the Flutter frontend, prepare the pinned SDK and set its executable in the build environment.
@@ -70,7 +70,7 @@ Install the Visual Studio C++ Build Tools with the Desktop development with C++ 
 
 ```powershell
 rustup toolchain install 1.100.1 --profile minimal --component rustfmt
-npm.cmd --prefix app ci
+npm.cmd ci
 ```
 
 For the Flutter frontend, initialize the Flutter web cache with the pinned SDK. The build wrapper runs that prepared SDK through Dart so paths are passed as native arguments.
@@ -97,7 +97,7 @@ npm run build -- web
 npm run build -- flutter
 ```
 
-The build stages a single UI asset directory for Tauri. The two frontends share one application identifier and the same app-local study data location. Choose either package when installing. Output goes into `artifacts/web/release/` or `artifacts/flutter/release/`, with `--debug` using `debug/` instead. Pass `--no-bundle` to publish the executable and adjacent `pack/` without an installer.
+The build stages a single UI asset directory for Tauri. The two frontends share one application identifier and the same app-local study data location. Choose either package when installing. Output goes into `artifacts/web/release/` or `artifacts/flutter/release/`, with `--debug` using `debug/` instead. Pass `--no-bundle` to publish the standalone executable without an installer.
 
 | Build host | Packaged output | Standalone executable |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ artifacts/flutter/release/typologue
 
 ### Android
 
-Provide a JDK, Android SDK Platform 36, Android SDK Build Tools 35.0.0, and NDK r30 (`ndk;30.0.16248370`). Install the NDK under the SDK's `ndk/30.0.16248370` directory and point `NDK_HOME` there. Set `JAVA_HOME` and `ANDROID_HOME` to the JDK and SDK installations. Install the Rust target for the intended ABI with `rustup target add aarch64-linux-android` or `rustup target add x86_64-linux-android`. Prepare the same starter pack and Flutter web inputs used by desktop builds. [Tauri Android prerequisites](https://v2.tauri.app/start/prerequisites/#android)
+Provide a JDK, Android SDK Platform 36, Android SDK Build Tools 35.0.0, and NDK r30 (`ndk;30.0.16248370`). Install the NDK under the SDK's `ndk/30.0.16248370` directory and point `NDK_HOME` there. Set `JAVA_HOME` and `ANDROID_HOME` to the JDK and SDK installations. Install the Rust target for the intended ABI with `rustup target add aarch64-linux-android` or `rustup target add x86_64-linux-android`. Prepare the same Flutter web inputs used by desktop builds. [Tauri Android prerequisites](https://v2.tauri.app/start/prerequisites/#android)
 
 ```sh
 npm run build -- web --android --debug
@@ -125,7 +125,7 @@ Android requires Android 11 or later. Builds default to ARM64 and accept `TYPOLO
 
 The Web build runs on the stock Android 11 WebView. The Flutter build requires an Android System WebView that can compile the bundled CanvasKit renderer under the app's content security policy. At startup, Flutter's Android launcher checks WebAssembly support and displays a localized update notice if the check fails. Install the latest WebView available for your device and reopen Typologue. Android verification (`typologue-docs: content/verification/android.md`)
 
-The first launch verifies the bundled starter pack and opens it from Android's private app storage. Pack audio is available offline and system speech uses installed offline voices for the passage language when available.
+The first launch starts cleanly without any bundled language pack; users can paste or import texts directly or install `.typopack` language packs via **Resources -> Import resource**. Pack audio is available offline once a pack is imported, and system speech uses installed offline voices for the passage language when available.
 
 To include dedicated offline sentence translation, build the CTranslate2 and SentencePiece runtime for the APK's ABI. Use CMake 3.24 or later, Ninja, `patch`, a host C++20 compiler, and the Android NDK above. Run these commands from `app/`.
 
@@ -150,7 +150,7 @@ Use the [mobile offline language model setup](#mobile-offline-language-models) t
 
 ### iOS and iPadOS
 
-Use macOS with Xcode selected and initialized. The Tauri project generator uses XcodeGen, libimobiledevice and CocoaPods. Use the pinned Rust and Node.js toolchains and prepare the same starter pack and frontend inputs as for desktop. [Tauri iOS prerequisites](https://v2.tauri.app/start/prerequisites/#ios)
+Use macOS with Xcode selected and initialized. The Tauri project generator uses XcodeGen, libimobiledevice and CocoaPods. Use the pinned Rust and Node.js toolchains and prepare the same frontend inputs as for desktop. [Tauri iOS prerequisites](https://v2.tauri.app/start/prerequisites/#ios)
 
 ```sh
 brew install xcodegen libimobiledevice cocoapods
@@ -167,7 +167,7 @@ rustup target add aarch64-apple-ios-sim
 TYPOLOGUE_IOS_TARGET=aarch64-sim npm run build -- web --ios --debug
 ```
 
-The simulator build produces a `.app` under `artifacts/ios/web/debug/`. Use `TYPOLOGUE_IOS_TARGET=x86_64` with `rustup target add x86_64-apple-ios` for an Intel simulator. The same simulator options apply to Flutter. The library opens the starter pack from the app bundle. System speech uses Apple voices already installed for the selected passage language. iOS verification (`typologue-docs: content/verification/ios.md`)
+The simulator build produces a `.app` under `artifacts/ios/web/debug/`. Use `TYPOLOGUE_IOS_TARGET=x86_64` with `rustup target add x86_64-apple-ios` for an Intel simulator. The same simulator options apply to Flutter. Like desktop and Android, iOS starts without a bundled pack and imports `.typopack` files through **Resources -> Import resource**. System speech uses Apple voices already installed for the selected passage language. iOS verification (`typologue-docs: content/verification/ios.md`)
 
 To include dedicated offline sentence translation, prepare the pinned CTranslate2 and SentencePiece source checkouts described in the Android section. Use CMake 3.24 or later, Ninja, `patch`, and a selected Xcode toolchain with C++20 support. From `app/`, build the archive and package either frontend with it.
 
@@ -190,15 +190,15 @@ Android, iOS and iPadOS can link a CPU-only llama.cpp runtime for article overvi
 Use CMake 3.24 or newer, Ninja and the mobile toolchain described above. Prepare the pinned llama.cpp checkout and candidate model from the repository root.
 
 ```sh
-mobile_llama="$PWD/app/artifacts/mobile-inference/sources/llama.cpp"
+mobile_llama="$PWD/artifacts/mobile-inference/sources/llama.cpp"
 mkdir -p "${mobile_llama%/*}"
 git clone https://github.com/ggml-org/llama.cpp "$mobile_llama"
 git -C "$mobile_llama" checkout 1579b02545274244eb159d204218d8dfab37baf0
-python3 resources/scripts/fetch.py --models
-bash app/scripts/package_mobile_inference.sh 0.5b
+python3 ../resources/scripts/fetch.py --models
+bash scripts/package_mobile_inference.sh 0.5b
 ```
 
-Pass `1.5b` to package the larger tier. Each mobile archive contains the weights and their notices and checksum manifest. The runtime stays in the app bundle. The package script writes a `Typologue_Inference_Qwen2.5-<tier>_Mobile.tar` file under `app/artifacts/mobile-inference/`.
+Pass `1.5b` to package the larger tier (set `TYPOLOGUE_MODELS_DIR` if your `typologue-resources` checkout lives at a custom path). Each mobile archive contains the weights and their notices and checksum manifest. The runtime stays in the app bundle. The package script writes a `Typologue_Inference_Qwen2.5-<tier>_Mobile.tar` file under `artifacts/mobile-inference/`.
 
 For Android, run from `app/`.
 
@@ -620,7 +620,7 @@ The starter pack is self-contained for practice, definitions, grammar, sentence 
 
 ## Local browser mode
 
-Build a portable browser archive from the `app` directory with Node.js 22 or later, Cargo and `tar` available. Use the same compiled starter pack as the native application.
+Build a portable browser archive from the repository root with Node.js 22 or later, Cargo and `tar` available.
 
 ```sh
 npm run build -- web --browser
@@ -636,11 +636,11 @@ tar -xf path/to/Typologue-browser-web-linux-x64.tar -C typologue-browser
 node typologue-browser/launch.mjs --data-dir ./typologue-study
 ```
 
-The archive includes the daemon, launcher, compiled frontend, and starter pack. Launcher defaults resolve relative to the extracted files, so the command can run from a different working directory.
+The archive includes the daemon, launcher, and compiled frontend (pass `--pack PATH` to `launch.mjs` if you want to load an external unpacked language pack directory). Launcher defaults resolve relative to the extracted files, so the command can run from a different working directory.
 
 ### Browser development launcher
 
-Build the shared frontend and the small Rust daemon from the `app` directory. A packaged language pack must already be available, just as for the native build.
+Build the shared frontend and the small Rust daemon from the repository root.
 
 ```sh
 npm run build -- web --ui-only

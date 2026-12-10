@@ -113,3 +113,23 @@ test('Android Flutter starts the renderer only when WebAssembly can compile', as
     }
   }
 });
+
+test('iOS bundle frameworks do not duplicate Tauri template SDK frameworks', () => {
+  const iosConfig = JSON.parse(readFileSync(new URL('../src-tauri/tauri.ios.conf.json', import.meta.url), 'utf8'));
+  const frameworks = iosConfig?.bundle?.iOS?.frameworks ?? [];
+  const tauriBuiltinFrameworks = new Set([
+    'CoreGraphics', 'Metal', 'MetalKit', 'QuartzCore', 'Security', 'UIKit', 'WebKit',
+  ]);
+  assert.equal(new Set(frameworks).size, frameworks.length);
+  for (const framework of frameworks) {
+    const normalized = framework.replace(/\.framework$/, '');
+    assert.equal(tauriBuiltinFrameworks.has(normalized), false,
+      `tauri.ios.conf.json must not duplicate built-in Tauri framework ${normalized}`);
+  }
+});
+
+test('GitHub release workflow filters Windows NSIS installers without matching raw typologue.exe', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /-name "\*-setup-\*\.exe"/);
+  assert.doesNotMatch(workflow, /-name "\*\.exe"/);
+});

@@ -4,18 +4,22 @@ import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 import java.io.File
+import java.io.FileNotFoundException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.security.MessageDigest
 
 internal object StarterPack {
     @Synchronized
-    fun prepare(context: Context, repair: Boolean): File {
+    fun prepare(context: Context, repair: Boolean): File? {
+        val manifest = try {
+            context.assets.open("pack/manifest.json").use { it.readBytes() }
+        } catch (_: FileNotFoundException) {
+            return null
+        }
         val root = File(context.noBackupFilesDir, "starter-packs")
         check(root.isDirectory || root.mkdirs()) { "Cannot create the starter pack directory" }
         root.listFiles()?.filter { it.name.startsWith(".stage-") }?.forEach(::removeTree)
-
-        val manifest = context.assets.open("pack/manifest.json").use { it.readBytes() }
         val identity = Base64.encodeToString(
             MessageDigest.getInstance("SHA-256").digest(manifest),
             Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP

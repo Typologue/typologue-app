@@ -173,17 +173,28 @@ def package(source, runner, target, model, model_root, output_directory):
     return destination
 
 
+def default_models_directory():
+    override = os.environ.get("TYPOLOGUE_MODELS_DIR")
+    if override:
+        return Path(override)
+    sibling = APP.parent / "resources/language-models"
+    if sibling.is_dir():
+        return sibling
+    return APP.parent / "typologue-resources/language-models"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path, help="Pinned llama.cpp source checkout")
     parser.add_argument("--runner", required=True, type=Path, help="Built native llama-completion executable")
     parser.add_argument("--target", required=True, choices=TARGETS)
     parser.add_argument("--tier", choices=MODELS, default="1.5b")
+    parser.add_argument("--models-directory", type=Path, default=default_models_directory())
     parser.add_argument("--output-directory", type=Path, default=APP / "artifacts/desktop-inference")
     args = parser.parse_args()
     try:
         archive = package(
-            args.source, args.runner, args.target, MODELS[args.tier], APP.parent / "resources/language-models",
+            args.source, args.runner, args.target, MODELS[args.tier], args.models_directory,
             args.output_directory,
         )
     except subprocess.CalledProcessError as error:

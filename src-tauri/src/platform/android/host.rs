@@ -69,7 +69,7 @@ pub(crate) fn init_host() -> TauriPlugin<Wry> {
 
 #[derive(Deserialize)]
 struct PackPath {
-    path: PathBuf,
+    path: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -225,7 +225,7 @@ impl Host {
             .map_err(Failure::storage)
     }
 
-    pub(crate) fn prepare_pack(&self, repair: bool) -> Result<PathBuf> {
+    pub(crate) fn prepare_pack(&self, repair: bool) -> Result<Option<PathBuf>> {
         self.0
             .run_mobile_plugin::<PackPath>("preparePack", json!({"repair": repair}))
             .map(|reply| reply.path)
