@@ -123,7 +123,7 @@ npm run build -- flutter --android --debug
 
 Android requires Android 11 or later. Builds default to ARM64 and accept `TYPOLOGUE_ANDROID_TARGET=x86_64` for an x86-64 emulator. Find the APK under `artifacts/android/<frontend>/<profile>/` and use `adb install <apk>` for a local debug install. Omit `--debug` to build a release APK for signing before distribution. Both frontends share the Android application ID. [Tauri Android signing](https://v2.tauri.app/distribute/sign/android/)
 
-The Web build runs on the stock Android 11 WebView. The Flutter build requires an Android System WebView that can compile the bundled CanvasKit renderer under the app's content security policy. At startup, Flutter's Android launcher checks WebAssembly support and displays a localized update notice if the check fails. Install the latest WebView available for your device and reopen Typologue. [Android verification](../design/verification/android.md)
+The Web build runs on the stock Android 11 WebView. The Flutter build requires an Android System WebView that can compile the bundled CanvasKit renderer under the app's content security policy. At startup, Flutter's Android launcher checks WebAssembly support and displays a localized update notice if the check fails. Install the latest WebView available for your device and reopen Typologue. Android verification (`typologue-docs: content/verification/android.md`)
 
 The first launch verifies the bundled starter pack and opens it from Android's private app storage. Pack audio is available offline and system speech uses installed offline voices for the passage language when available.
 
@@ -167,7 +167,7 @@ rustup target add aarch64-apple-ios-sim
 TYPOLOGUE_IOS_TARGET=aarch64-sim npm run build -- web --ios --debug
 ```
 
-The simulator build produces a `.app` under `artifacts/ios/web/debug/`. Use `TYPOLOGUE_IOS_TARGET=x86_64` with `rustup target add x86_64-apple-ios` for an Intel simulator. The same simulator options apply to Flutter. The library opens the starter pack from the app bundle. System speech uses Apple voices already installed for the selected passage language. [iOS verification](../design/verification/ios.md)
+The simulator build produces a `.app` under `artifacts/ios/web/debug/`. Use `TYPOLOGUE_IOS_TARGET=x86_64` with `rustup target add x86_64-apple-ios` for an Intel simulator. The same simulator options apply to Flutter. The library opens the starter pack from the app bundle. System speech uses Apple voices already installed for the selected passage language. iOS verification (`typologue-docs: content/verification/ios.md`)
 
 To include dedicated offline sentence translation, prepare the pinned CTranslate2 and SentencePiece source checkouts described in the Android section. Use CMake 3.24 or later, Ninja, `patch`, and a selected Xcode toolchain with C++20 support. From `app/`, build the archive and package either frontend with it.
 
@@ -185,7 +185,7 @@ The [mobile offline neural speech setup](#mobile-offline-neural-speech) builds a
 
 ### Mobile offline language models
 
-Android, iOS and iPadOS can link a CPU-only llama.cpp runtime for article overviews, summary translations, contextual explanations and shared model sentence translation. Build it separately and then import a Qwen2.5 Instruct GGUF archive through Resources. The app reads weights from the selected release on the first uncached job. It keeps a single resident model between requests and releases it after 30 idle seconds, when the app goes into the background, or under memory pressure. Cached results can be opened before the model loads. [Analysis lifecycle](../design/docs/06_Local_Article_Analysis.md#4-scheduling-and-lifecycle)
+Android, iOS and iPadOS can link a CPU-only llama.cpp runtime for article overviews, summary translations, contextual explanations and shared model sentence translation. Build it separately and then import a Qwen2.5 Instruct GGUF archive through Resources. The app reads weights from the selected release on the first uncached job. It keeps a single resident model between requests and releases it after 30 idle seconds, when the app goes into the background, or under memory pressure. Cached results can be opened before the model loads. Analysis lifecycle (`typologue-docs: content/design/subsystems/local-analysis.md#4-scheduling-and-lifecycle`)
 
 Use CMake 3.24 or newer, Ninja and the mobile toolchain described above. Prepare the pinned llama.cpp checkout and candidate model from the repository root.
 
@@ -228,7 +228,7 @@ Open Review when practice finishes or return to it from My Practice. The passage
 
 Save words, grammar or sentences to Favorites, or attach a note without saving the item as a favorite. Use Language Elements from a completed passage to browse its available words, grammar and sentences. Open an occurrence to reread its pinned source. The saved collection remains available after clearing generated material.
 
-In Settings, open Backup and restore to save a portable ZIP or a separate CSV of mistyped words. Choose a ZIP to validate it before the app asks whether to replace the current local study data. The ZIP includes preferences, imported articles, progress, reviewed word marks, feed settings and eligible cache. Keep the language packs and model files separately. [Backup format and restore contract](../design/docs/07_Local_Storage_Schema.md#5-preferences-transfer-and-evolution)
+In Settings, open Backup and restore to save a portable ZIP or a separate CSV of mistyped words. Choose a ZIP to validate it before the app asks whether to replace the current local study data. The ZIP includes preferences, imported articles, progress, reviewed word marks, feed settings and eligible cache. Keep the language packs and model files separately. Backup format and restore contract (`typologue-docs: content/design/architecture/storage-and-backup.md#5-preferences-transfer-and-evolution`)
 
 The native app uses the system file picker to save ZIP backups and mistake CSV reports and to open an existing ZIP for restore. On iOS and iPadOS, choose a location under On My iPhone or On My iPad in Files to keep a local copy. The picker returns to Backup and restore after saving or cancellation.
 
@@ -240,13 +240,13 @@ In Typing settings, choose direct romaji or the Japanese input method. Japanese 
 
 ### Daemon engine process
 
-From `app/`, build the optional engine process with `cargo build --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features daemon-cli --bin typologue-daemon`. Pass `--pack` and `--data-dir` to select the installed pack and local profile. This process uses standard input and output for the browser host. Close standard input for an orderly shutdown. [Daemon process protocol](../design/docs/08_Engine_Protocol.md#11-draft-daemon-process-binding)
+From `app/`, build the optional engine process with `cargo build --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features daemon-cli --bin typologue-daemon`. Pass `--pack` and `--data-dir` to select the installed pack and local profile. This process uses standard input and output for the browser host. Close standard input for an orderly shutdown. Daemon process protocol (`typologue-docs: content/design/architecture/engine-protocol.md#11-draft-daemon-process-binding`)
 
 On Linux, run `cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features daemon-cli --bin typologue-daemon --test daemon` to verify framing, persistent typing progress, concurrent overview waits, and shutdown during active inference.
 
 ### Linux compatibility
 
-The portable Linux x86_64 packages target Ubuntu 22.04 with glibc 2.35 and WebKitGTK 4.1. Each standalone executable uses the `pack/` directory beside it. The Debian packages declare their native runtime dependencies. [Candidate 0.1.5 verification](../design/verification/draft-linux/README.md#stabilization-candidate-015)
+The portable Linux x86_64 packages target Ubuntu 22.04 with glibc 2.35 and WebKitGTK 4.1. Each standalone executable uses the `pack/` directory beside it. The Debian packages declare their native runtime dependencies. Candidate 0.1.5 verification (`typologue-docs: content/verification/draft-linux/README.md#stabilization-candidate-015`)
 
 Build the portable Linux artifacts with a separate Ubuntu 22.04 sysroot. Start from the verified [Ubuntu Base 22.04 archive](https://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/) and install these packages inside that root. The app build host supplies Node.js, Rust, GCC, binutils, util-linux and Flutter.
 
@@ -280,7 +280,7 @@ Open a short lesson to start generating a summary and its reference translations
 
 The desktop adapter also accepts a native llama.cpp completion executable through `TYPOLOGUE_LLAMA_COMPLETION` and the matching local GGUF through `TYPOLOGUE_MODEL`. On Windows the runner is an `.exe`. Each prompt uses a fresh temporary directory that the app releases after the job. [Windows and macOS companions](#windows-and-macos-local-inference-companions)
 
-Build a companion with `bash scripts/build_linux_inference.sh /path/to/llama.cpp 4b` after downloading the pinned model in the resource workflow and configuring the Ubuntu 22.04 sysroot. The script also accepts `1.5b` and `0.5b` for evaluation. [Resource and model setup](../resources/README.md)
+Build a companion with `bash scripts/build_linux_inference.sh /path/to/llama.cpp 4b` after downloading the pinned model in the resource workflow and configuring the Ubuntu 22.04 sysroot. The script also accepts `1.5b` and `0.5b` for evaluation. Resource and model setup (`typologue-resources: README.md`)
 
 To verify managed import and a local completion against a built archive, run this from `app/` on a compatible Linux host.
 
@@ -302,7 +302,7 @@ xvfb-run -a -s '-screen 0 1600x1000x24' python3 scripts/smoke_linux.py web \
 
 Open Resources and choose **Import resource** to select an offline inference companion `.tar` built for the app's OS and architecture. Review the executable notice and measured sizes, install the selected archive, then restart Typologue. Import update, Stop using, restart, and removal follow the same release lifecycle as on Linux. Windows can move an eligible original to the Recycle Bin after installation. macOS can move it to Trash.
 
-To build an archive, use the clean llama.cpp v1.1.1 checkout at `1579b02545274244eb159d204218d8dfab37baf0` and obtain the pinned weights and license through the model setup. Run the commands below from the repository root. The packaging command defaults to tier `1.5b`, accepts `0.5b` and `4b`, and writes a target-specific TAR under `app/artifacts/desktop-inference/`. [Resource and model setup](../resources/README.md#download-and-run-local-models)
+To build an archive, use the clean llama.cpp v1.1.1 checkout at `1579b02545274244eb159d204218d8dfab37baf0` and obtain the pinned weights and license through the model setup. Run the commands below from the repository root. The packaging command defaults to tier `1.5b`, accepts `0.5b` and `4b`, and writes a target-specific TAR under `app/artifacts/desktop-inference/`. Resource and model setup (`typologue-resources: README.md#download-and-run-local-models`)
 
 On macOS, use Xcode command-line tools, CMake, Ninja and Python 3. Set `LLAMA_CPP_SOURCE` to the checkout and choose the architecture for the installed app. Use `x86_64` for an Intel build or `arm64` for Apple Silicon.
 
@@ -462,7 +462,7 @@ $env:TYPOLOGUE_SHERPA_TTS = & .\app\scripts\prepare_windows_sherpa.ps1 `
 
 #### Voice archives
 
-Prepare an import archive from a locally obtained lexicon-based VITS model. The same format works on desktop and in mobile builds with neural speech. Include the publisher's license for the resources used in the archive. Adapt the name and language in the notice to the selected voice. [Voice archive format](../design/docs/07_Local_Storage_Schema.md#31-published-pack-and-local-installation-formats)
+Prepare an import archive from a locally obtained lexicon-based VITS model. The same format works on desktop and in mobile builds with neural speech. Include the publisher's license for the resources used in the archive. Adapt the name and language in the notice to the selected voice. Voice archive format (`typologue-docs: content/design/architecture/storage-and-backup.md#31-published-pack-and-local-installation-formats`)
 
 ```sh
 typologue_voice="$(mktemp -d)"
@@ -568,7 +568,7 @@ The enhanced builds accept the same Korean archive and continue to support lexic
 
 ### Optional expanded pack and runtime overrides
 
-Open Resources and choose Import resource to select a local `.typopack` language pack. The review shows the archive size and expected installed size. For an exchange archive, it shows an installed range and estimated peak space and compiles the dictionary on this device. Choose Restart and use pack after installation. Android, iOS and iPadOS apply the selected release by reloading the study interface in place. The app keeps the selected archive by default and stores the installed release separately from study history. Linux, macOS and Windows can move an eligible source archive to the system Trash or Recycle Bin. On iOS and iPadOS, the same option moves an eligible archive selected in Files to Trash. On Android, a supported local document provider can permanently delete the original when you select that option. [Prepare a language-pack archive](../resources/README.md#prepare-the-packs)
+Open Resources and choose Import resource to select a local `.typopack` language pack. The review shows the archive size and expected installed size. For an exchange archive, it shows an installed range and estimated peak space and compiles the dictionary on this device. Choose Restart and use pack after installation. Android, iOS and iPadOS apply the selected release by reloading the study interface in place. The app keeps the selected archive by default and stores the installed release separately from study history. Linux, macOS and Windows can move an eligible source archive to the system Trash or Recycle Bin. On iOS and iPadOS, the same option moves an eligible archive selected in Files to Trash. On Android, a supported local document provider can permanently delete the original when you select that option. Prepare a language-pack archive (`typologue-resources: README.md#prepare-the-packs`)
 
 If Typologue closes before showing a completed language pack or model import, reopen the app to see the result and the original file's status. Choose Done when you have finished reviewing it.
 
@@ -651,7 +651,7 @@ npm run browser -- --data-dir artifacts/browser-profile
 
 Use `flutter --ui-only` to stage the Flutter frontend. Both launchers accept `--ui`, `--pack`, and `--daemon` overrides. The default port is `40582`. Keep the same port for the same browser preferences, or use `--port 0` for an isolated run. The launch URL includes a session token that the page removes from the address bar after reading it.
 
-The browser uses its standard file controls and downloads for article files and backup transfer. Manage language-pack installations and release switching from the native application. The browser profile data directory is chosen when launching the daemon. [Loopback bridge protocol](../design/docs/08_Engine_Protocol.md#23-draft-loopback-browser-binding)
+The browser uses its standard file controls and downloads for article files and backup transfer. Manage language-pack installations and release switching from the native application. The browser profile data directory is chosen when launching the daemon. Loopback bridge protocol (`typologue-docs: content/design/architecture/engine-protocol.md#23-draft-loopback-browser-binding`)
 
 ## Verification
 
@@ -693,4 +693,4 @@ Pass `--related-expressions` to follow curated grammar relationships and return 
 
 Settings → Appearance offers Follow system, Light, and Dark. The choice applies across study and settings, and travels with portable backups. Pass `--dark-mode` to verify all three choices, persistence on reload, and dark study and Focus layouts.
 
-The Rust integration checks use the generated starter pack. The separate ignored test uses the expanded pack. The WebDriver checks open actual Tauri WebKitGTK windows and type all three study combinations using keyboard events. They save screenshots to `artifacts/snapshots/` by default. Pass `--shortcuts` to verify binding capture, conflict handling, and resumed practice after retrying or skipping with physical key events. Pass `--portion-handles` to exercise drag selection, held-edge scrolling and keyboard steps on a full source work. Use `--services` with the expanded pack and model variables to verify both paths through the native IPC. The smoke script also accepts `--native-driver PATH` for matching a separate WebKitGTK runtime and `--widescreen-only` for launch and desktop interaction checks. [Verification evidence and known draft limits](../design/docs/12_Draft_Application_and_Language_Packs.md#verification)
+The Rust integration checks use the generated starter pack. The separate ignored test uses the expanded pack. The WebDriver checks open actual Tauri WebKitGTK windows and type all three study combinations using keyboard events. They save screenshots to `artifacts/snapshots/` by default. Pass `--shortcuts` to verify binding capture, conflict handling, and resumed practice after retrying or skipping with physical key events. Pass `--portion-handles` to exercise drag selection, held-edge scrolling and keyboard steps on a full source work. Use `--services` with the expanded pack and model variables to verify both paths through the native IPC. The smoke script also accepts `--native-driver PATH` for matching a separate WebKitGTK runtime and `--widescreen-only` for launch and desktop interaction checks. Verification evidence and known draft limits (`typologue-docs: content/design/architecture/runtime-and-language-packs.md#verification`)
