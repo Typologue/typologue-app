@@ -1,0 +1,18 @@
+{
+  "name": "typologue",
+  "version": "0.1.5",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "tauri": "tauri",
+    "browser": "node scripts/browser.mjs",
+    "test": "node scripts/test.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "~2.11.0",
+    "typescript": "~5.9.3",
+    "vite": "~7.3.0"
+  }
+}

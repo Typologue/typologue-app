@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "id": "typologue-korean-expressions",
+  "revision": 3,
+  "language": "ko",
+  "edition": "Edition 3",
+  "entries": [
+    {
+      "id": "ability-su-itda",
+      "form": "-(으)ㄹ 수 있다",
+      "locator": "Korean Basic Dictionary, 있다, senses 5–6",
+      "url": "https://krdict.korean.go.kr/eng/dicSearch/SearchView?ParaWordNo=68797&nation=eng",
+      "explanation": {
+        "en": "The verb takes an ending in ㄹ before 수 있다 to indicate ability or possibility.",
+        "zh-CN": "动词以带「ㄹ」的形式接「수 있다」，表示能够做某事或某事有可能发生。",
+        "ja": "動詞の「-(으)ㄹ」に「수 있다」が続き、能力や可能性を表します。"
+      },
+      "rule": {"kind": "sourceAlias", "context": "koreanProspective", "variants": [
+        "수 있다", "수 있습니다", "수 있어", "수 있어요", "수 있었다", "수 있었습니다"
+      ]}
+    },
+    {
+      "id": "inability-su-eopda",
+      "form": "-(으)ㄹ 수 없다",
+      "locator": "Korean Basic Dictionary, 없다, sense 6",
+      "url": "https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=89917",
+      "explanation": {
+        "en": "The verb takes an ending in ㄹ before 수 없다 to express inability or impossibility.",
+        "zh-CN": "动词以带「ㄹ」的形式接「수 없다」，表示没有能力做某事或某事不可能发生。",
+        "ja": "動詞の「-(으)ㄹ」に「수 없다」が続き、できないことや不可能なことを表します。"
+      },
+      "rule": {"kind": "sourceAlias", "context": "koreanProspective", "variants": [
+        "수 없다", "수 없습니다", "수 없어", "수 없어요", "수 없었다", "수 없었습니다"
+      ]}
+    },
+    {
+      "id": "desire-go-sipda",
+      "form": "-고 싶다",
+      "locator": "Korean Basic Dictionary, -고 싶다, sense 1 (75269)",
+      "url": "https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=75269",
+      "explanation": {
+        "en": "The connective -고 attaches to the action the person wants to do. 싶다 carries the politeness or tense ending.",
+        "zh-CN": "把「-고」接在想做的动作的动词词干后，用「싶다」表达愿望。时态和敬语变化体现在「싶다」上。",
+        "ja": "したい行為を表す動詞に「-고」を付け、「싶다」で希望を表します。時制や丁寧さは「싶다」の活用で示します。"
+      },
+      "rule": {"kind": "sourceAlias", "context": "koreanGoConnective", "variants": [
+        "싶다", "싶어요", "싶습니다", "싶어", "싶었다", "싶었어요", "싶지", "싶은"
+      ]}
+    },
+    {
+      "id": "negation-ji-anta",
+      "form": "-지 않다",
+      "locator": "Korean Basic Dictionary, -지 않다, sense 1 (72587)",
+      "url": "https://krdict.korean.go.kr/eng/dicSearch/SearchView?ParaWordNo=72587",
+      "explanation": {
+        "en": "Add -지 and 않다 to negate the preceding action or state. 않다 carries the tense and politeness of the phrase.",
+        "zh-CN": "在动词或形容词词干后加「-지 않다」，否定前面的动作或状态。时态和敬语变化体现在「않다」上。",
+        "ja": "動詞や形容詞に「-지 않다」を続け、動作や状態を否定します。時制や丁寧さは「않다」の活用で示します。"
+      },
+      "rule": {"kind": "sourceAlias", "context": "koreanJiConnective", "variants": [
+        "않다", "않아요", "않습니다", "않아", "않았다", "않았어요", "않아서", "않고"
+      ]}
+    },
+    {
+      "id": "inability-ji-motada",
+      "form": "-지 못하다",
+      "locator": "Korean Basic Dictionary, -지 못하다, senses 1–2 (72585)",
+      "url": "https://krdict.korean.go.kr/eng/dicSearch/SearchView?ParaWordNo=72585",
+      "explanation": {
+        "en": "Use -지 못하다 when someone cannot do an action or circumstances prevent it. With some descriptive predicates it means a state falls short.",
+        "zh-CN": "「-지 못하다」表示没有能力完成动作，或受到情况限制而做不到。接在部分形容词后时，表示未达到所说的状态。",
+        "ja": "「-지 못하다」は、能力や事情によって行為ができないことを表します。一部の形容詞に付くと、その状態に達していないという意味になります。"
+      },
+      "rule": {"kind": "sourceAlias", "context": "koreanJiConnective", "variants": [
+        "못하다", "못해요", "못합니다", "못해", "못했다", "못했어요", "못한", "못해서"
+      ]}
+    },
+    {
+      "id": "prohibition-ji-malda",
+      "form": "-지 말다",
+      "locator": "Korean Basic Dictionary, -지 말다, sense 1 (72584)",
+      "url": "https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=72584",
+      "explanation": {
+        "en": "Use -지 말다 to tell someone to avoid an action or to suggest refraining from it together. 마세요 is a polite request.",
+        "zh-CN": "「-지 말다」用来劝阻或禁止某个动作，也可提议一起不要做某事。「마세요」是礼貌的请求形式。",
+        "ja": "「-지 말다」は、ある行為を控えるように指示したり、一緒に控えようと提案したりするときに使います。「마세요」は丁寧な依頼です。"
+      },
+      "rule": {"kind": "sourceAlias", "context": "koreanJiConnective", "variants": [
+        "말다", "마세요", "마십시오", "마", "말라고", "말라는", "말자", "말고"
+      ]}
+    },
+    {
+      "id": "example-yereul",
+      "form": "예를 들어",
+      "locator": "example-yereul",
+      "explanation": {
+        "en": "예를 들어 or 예를 들면 introduces a specific example of a general point.",
+        "zh-CN": "「예를 들어」或「예를 들면」把话题从一般说明引向具体例子。",
+        "ja": "「예를 들어」や「예를 들면」は、一般的な説明に具体例を添えるときに使います。"
+      },
+      "rule": {"kind": "sourceAlias", "variants": ["예를 들어", "예를 들면"]}
+    }
+  ]
+}

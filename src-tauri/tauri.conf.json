@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Typologue",
+  "version": "0.1.5",
+  "identifier": "org.typologue.desktop",
+  "build": {"frontendDist": "generated/ui"},
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{"title": "Typologue", "width": 1320, "height": 880, "minWidth": 360, "minHeight": 560}],
+    "security": {"csp": "default-src 'self' ipc: http://ipc.localhost; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src data: blob:"}
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.png"],
+    "category": "Education"
+  }
+}

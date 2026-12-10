@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "typologue-korean-constructions",
+  "revision": 1,
+  "language": "ko",
+  "edition": "Edition 1",
+  "entries": [
+    {
+      "id": "formal-past",
+      "form": "-았습니다 / -었습니다",
+      "locator": "formal-past",
+      "explanation": {
+        "en": "The past marker combines with the formal polite ending to report a previous event or state. The written form can contract with the stem.",
+        "zh-CN": "过去标记与正式敬语句尾结合，用来陈述过去的动作或状态。书写时可能与词干缩合。",
+        "ja": "過去を表す要素に改まった丁寧な終結語尾が続きます。語幹と縮約する形もあります。"
+      },
+      "rule": {"kind": "finalHangulWord", "variants": [
+        {"surface": "았습니다"}, {"surface": "었습니다"}, {"surface": "했습니다", "allowWholeWord": true},
+        {"surface": "갔습니다", "allowWholeWord": true}, {"surface": "왔습니다", "allowWholeWord": true},
+        {"surface": "됐습니다", "allowWholeWord": true}, {"surface": "봤습니다", "allowWholeWord": true},
+        {"surface": "였습니다"}
+      ]}
+    },
+    {
+      "id": "formal-gesseumnida",
+      "form": "-겠습니다",
+      "locator": "formal-gesseumnida",
+      "explanation": {
+        "en": "This is a formal polite statement with 겠. Context can make it an intention, a prediction, or an estimate.",
+        "zh-CN": "这是带「겠」的正式敬语陈述。根据上下文，它可以表示意愿、预期或推测。",
+        "ja": "「겠」が入った改まった丁寧な叙述です。文脈により意志、予想、推量を表します。"
+      },
+      "rule": {"kind": "finalHangulWord", "variants": [{"surface": "겠습니다"}]}
+    }
+  ]
+}

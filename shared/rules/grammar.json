@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "id": "typologue-grammar",
+  "revision": 1,
+  "source": {
+    "name": "Typologue Grammar Catalog, edition 1",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Original Typologue explanations and token rules. Each entry identifies its construction and edition."
+  },
+  "entries": [
+    {
+      "id": "ja.topic-wa",
+      "language": "ja",
+      "form": "は",
+      "rule": {"kind": "contextualParticle", "surface": "は", "pronunciation": "wa"},
+      "explanation": {
+        "en": "The particle は marks the topic that the following statement is about. Its particle pronunciation is wa.",
+        "zh-CN": "助词「は」提示后文所谈论的话题。用作这个助词时读作 wa。"
+      }
+    },
+    {
+      "id": "ja.copula-de-aru",
+      "language": "ja",
+      "form": "である",
+      "rule": {"kind": "finalJapaneseSequence", "surface": "である", "requiresStem": true},
+      "explanation": {
+        "en": "である states an identity or classification in a plain, formal style often used in writing.",
+        "zh-CN": "「である」用较正式的普通体陈述身份或类别，常见于书面语。"
+      }
+    },
+    {
+      "id": "ja.polite-desu",
+      "language": "ja",
+      "form": "です",
+      "rule": {"kind": "finalJapaneseSequence", "surface": "です", "requiresStem": true},
+      "explanation": {
+        "en": "です ends a polite statement after a noun or adjective predicate.",
+        "zh-CN": "「です」用在名词或形容词谓语后，使句子成为礼貌的陈述。"
+      }
+    },
+    {
+      "id": "ja.polite-masu",
+      "language": "ja",
+      "form": "ます",
+      "rule": {"kind": "finalJapaneseSequence", "surface": "ます", "requiresStem": true},
+      "explanation": {
+        "en": "ます follows the verb stem to make a polite affirmative predicate. Context supplies whether it is a habit or a later action.",
+        "zh-CN": "「ます」接在动词词干后，构成礼貌的肯定谓语。习惯还是之后的动作，由上下文判断。"
+      }
+    },
+    {
+      "id": "ko.formal-declarative",
+      "language": "ko",
+      "form": "-습니다 / -ㅂ니다",
+      "rule": {"kind": "finalHangulWord", "variants": [{"surface": "습니다"}, {"surface": "니다", "precedingCoda": 17}]},
+      "explanation": {
+        "en": "This ending makes a formal polite statement. The written form may be -습니다 or an attached ㅂ followed by 니다.",
+        "zh-CN": "这个句尾表示正式的敬语陈述。可写成「-습니다」，也可把「ㅂ」接入前一音节后再加「니다」。",
+        "ja": "改まった丁寧な叙述を表す文末表現です。「-습니다」の形と、直前の音節に「ㅂ」が付いて「니다」が続く形があります。"
+      }
+    },
+    {
+      "id": "ko.formal-question",
+      "language": "ko",
+      "form": "-습니까 / -ㅂ니까",
+      "rule": {"kind": "finalHangulWord", "variants": [{"surface": "습니까"}, {"surface": "니까", "precedingCoda": 17}]},
+      "explanation": {
+        "en": "This ending makes a formal polite question. The written form may be -습니까 or an attached ㅂ followed by 니까.",
+        "zh-CN": "这个句尾表示正式的敬语问句。可写成「-습니까」，也可把「ㅂ」接入前一音节后再加「니까」。",
+        "ja": "改まった丁寧な疑問を表す文末表現です。「-습니까」の形と、直前の音節に「ㅂ」が付いて「니까」が続く形があります。"
+      }
+    },
+    {
+      "id": "ko.formal-copula",
+      "language": "ko",
+      "form": "입니다",
+      "rule": {"kind": "finalHangulWord", "variants": [{"surface": "입니다"}]},
+      "explanation": {
+        "en": "입니다 attaches to a noun to state an identity or classification in formal polite speech.",
+        "zh-CN": "「입니다」接在名词后，用正式敬语陈述身份或类别。",
+        "ja": "名詞に続く「입니다」は、身分や分類を改まった丁寧な形で述べます。"
+      }
+    },
+    {
+      "id": "ko.polite-give",
+      "language": "ko",
+      "form": "주세요",
+      "rule": {"kind": "finalHangulWord", "variants": [{"surface": "주세요", "allowWholeWord": true}]},
+      "explanation": {
+        "en": "주세요 expresses a polite request. After an object it asks for that thing, and with an action it asks the listener to do that action.",
+        "zh-CN": "「주세요」用于礼貌地提出请求。跟在事物后时表示索取，跟在动作后时请对方做这件事。",
+        "ja": "「주세요」は丁寧な依頼を表します。物に続くとその物を、動作に続くとその動作を相手に求めます。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "id": "typologue-published-grammar-relationships",
+  "revision": 3,
+  "source": "Typologue Published Grammar Relationships, edition 3",
+  "relationships": [
+    {
+      "id": "ja.object-and-action-requests",
+      "kind": "requestContrast",
+      "language": "ja",
+      "endpoints": [
+        "typologue-japanese-expressions:request-wo-kudasai",
+        "typologue-japanese-expressions:request-te-kudasai"
+      ],
+      "explanation": {
+        "en": "Put をください after the item you want someone to give you. Put ください after the て-form of a verb to ask someone to do something.",
+        "zh-CN": "想请对方给自己某样东西时，在物品名称后接「をください」。想请对方做某个动作时，在动词的て形后接「ください」。"
+      },
+      "citation": {
+        "source": "The Japan Foundation",
+        "locator": "Minna no Kyozai, Nをください, related grammar",
+        "url": "https://www.kyozai.jpf.go.jp/kyozai/material/BTS00157/ja/render.do"
+      }
+    },
+    {
+      "id": "ja.polite-and-casual-action-requests",
+      "kind": "requestContrast",
+      "language": "ja",
+      "endpoints": [
+        "typologue-japanese-expressions:request-te-kudasai",
+        "typologue-japanese-constructions:benefactive-te-kureru"
+      ],
+      "explanation": {
+        "en": "Add ください to the verb’s て-form to make a polite request. When said as a question with rising intonation, 〜てくれる？ is a casual way to ask someone to do you a favor.",
+        "zh-CN": "在动词的「て形」后加「ください」，可以礼貌地提出请求。「〜てくれる？」以升调说成问句时，可以较随意地请对方帮忙。"
+      },
+      "citation": {
+        "source": "The Japan Foundation",
+        "locator": "Irodori Starter, Lesson 10, grammar note 1 (p. 19)",
+        "url": "https://www.irodori.jpf.go.jp/assets/data/starter/pdf/X_L10.pdf#page=19"
+      }
+    },
+    {
+      "id": "ko.ability-and-inability",
+      "kind": "abilityContrast",
+      "language": "ko",
+      "endpoints": [
+        "typologue-korean-expressions:ability-su-itda",
+        "typologue-korean-expressions:inability-su-eopda"
+      ],
+      "explanation": {
+        "en": "Both constructions start with the verb plus -(으)ㄹ 수. 있다 says the action is possible. 없다 says the action is impossible.",
+        "zh-CN": "这两个构式都在动词后接「-(으)ㄹ 수」。「있다」表示能做某事，「없다」表示无法做某事。",
+        "ja": "どちらも動詞に「-(으)ㄹ 수」が続きます。「있다」は行為が可能であることを、「없다」は不可能であることを表します。"
+      },
+      "citation": {
+        "source": "National Institute of Korean Language",
+        "locator": "Sejong Korean 3 Teacher's Guide, Lesson 7 (PDF p. 142)",
+        "url": "https://korean.go.kr/front/reportData/reportDataView.do?mn_id=172&pageIndex=1&report_seq=744&searchOrder=years"
+      }
+    },
+    {
+      "id": "ko.negation-and-inability",
+      "kind": "negationContrast",
+      "language": "ko",
+      "endpoints": [
+        "typologue-korean-expressions:negation-ji-anta",
+        "typologue-korean-expressions:inability-ji-motada"
+      ],
+      "explanation": {
+        "en": "After -지, 않다 gives a plain negative. 못하다 conveys inability, an obstacle to the action, or a state that falls short.",
+        "zh-CN": "「-지 않다」表示一般否定。「-지 못하다」强调做不到、受到阻碍，或未能达到所说的状态。",
+        "ja": "「-지 않다」は動作や状態を否定します。「-지 못하다」は能力の不足、行為の妨げ、または状態が基準に達しないことを表します。"
+      },
+      "citation": {
+        "source": "National Institute of Korean Language",
+        "locator": "Sejong Korean 6 Teacher's Guide, comparative examples (PDF p. 121)",
+        "url": "https://www.korean.go.kr/common/download.do?c_file_name=cc54cc8c-e5c9-4ef3-ac4b-615ab3e9dd54_0.pdf&file_path=reportData&o_file_name=%EC%84%B8%EC%A2%85%ED%95%9C%EA%B5%AD%EC%96%B4+6+%EA%B5%90%EC%9B%90%EC%9A%A9+%EC%A7%80%EC%B9%A8%EC%84%9C.pdf#page=121"
+      }
+    },
+    {
+      "id": "ko.negation-and-prohibition",
+      "kind": "negationContrast",
+      "language": "ko",
+      "endpoints": [
+        "typologue-korean-expressions:negation-ji-anta",
+        "typologue-korean-expressions:prohibition-ji-malda"
+      ],
+      "explanation": {
+        "en": "Use -지 않다 to describe a negative action or state. Use -지 말다 when advising or directing someone to avoid an action.",
+        "zh-CN": "「-지 않다」用来陈述动作或状态的否定。「-지 말다」用来劝阻或禁止某个动作。",
+        "ja": "「-지 않다」は動作や状態の否定を述べます。「-지 말다」は、ある行為を控えるよう助言や指示をするときに使います。"
+      },
+      "citation": {
+        "source": "National Institute of Korean Language",
+        "locator": "Korean Basic Dictionary, -지¹, sense 1 (78636)",
+        "url": "https://krdict.korean.go.kr/eng/dicSearch/SearchView?ParaWordNo=78636"
+      }
+    }
+  ]
+}

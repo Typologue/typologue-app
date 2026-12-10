@@ -1,0 +1,205 @@
+{
+  "ipadic": {
+    "name": "IPADIC 2.7.0 (Lindera 6.2.0)",
+    "url": "https://github.com/lindera/lindera/releases/tag/v6.2.0",
+    "license": "IPADIC and ICOT notices",
+    "terms": "The complete publisher notice is included with the morphological dictionary."
+  },
+  "typologue-japanese-constructions": {
+    "name": "Typologue Japanese Constructions",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Original Typologue explanations and rules. Entry locators refer to the catalog's own construction IDs."
+  },
+  "typologue-korean-constructions": {
+    "name": "Typologue Korean Constructions",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Original Typologue explanations and rules. Entry locators refer to the catalog's own construction IDs."
+  },
+  "typologue-japanese-expressions": {
+    "name": "Typologue Japanese Expressions",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Original grammar explanations, token rules, and source-text aliases. Some entries cite published teaching materials."
+  },
+  "typologue-korean-expressions": {
+    "name": "Typologue Korean Expressions",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Original grammar explanations and source-text aliases. Some entries cite published reference works."
+  },
+  "typologue-japanese-curriculum": {
+    "name": "Typologue Japanese Reading Curriculum",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Original study assignments keyed to exact dictionary senses and grammar constructions."
+  },
+  "typologue-japanese-romaji": {
+    "name": "Typologue Japanese Romaji Input Rules",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Complete Hepburn, Kunrei-shiki, Nihon-shiki, sokuon, moraic-n, and loanword direct-input rules embedded in the Japanese language pack."
+  },
+  "typologue-korean-curriculum": {
+    "name": "Typologue Korean Reading Curriculum",
+    "url": "",
+    "license": "Project-authored material",
+    "terms": "Original study assignments keyed to exact dictionary senses and grammar constructions."
+  },
+  "aozora": {
+    "name": "Aozora Bunko / Natsume Soseki",
+    "url": "https://www.aozora.gr.jp/cards/000148/card789.html",
+    "license": "Public-domain source text",
+    "terms": "https://www.aozora.gr.jp/guide/kijyunn.html"
+  },
+  "aozora-miyazawa": {
+    "name": "Aozora Bunko / Kenji Miyazawa",
+    "url": "https://www.aozora.gr.jp/cards/000081/card464.html",
+    "license": "Public-domain source text",
+    "terms": "https://www.aozora.gr.jp/guide/kijyunn.html"
+  },
+  "irodori": {
+    "name": "The Japan Foundation, Irodori Grammar Notes",
+    "url": "https://www.irodori.jpf.go.jp/assets/data/Grammar_all.pdf",
+    "license": "Irodori educational usage guidelines",
+    "terms": "https://www.irodori.jpf.go.jp/en/about.html"
+  },
+  "irodori-lesson-1": {
+    "name": "The Japan Foundation, Irodori Starter, Lesson 1",
+    "url": "https://www.irodori.jpf.go.jp/assets/data/starter/pdf/X_L01.pdf",
+    "license": "Irodori educational usage guidelines",
+    "terms": "https://www.irodori.jpf.go.jp/en/about.html"
+  },
+  "voa-lesson-1": {
+    "name": "VOA Learning English, Let's Learn English Level 1",
+    "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-one/3111026.html",
+    "license": "Public domain with VOA credit",
+    "terms": "https://learningenglish.voanews.com/p/6861.html"
+  },
+  "voa-lesson-2": {
+    "name": "VOA Learning English, Let's Learn English Level 1",
+    "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-2-hello/3113733.html",
+    "license": "Public domain with VOA credit",
+    "terms": "https://learningenglish.voanews.com/p/6861.html",
+    "discoverGroup": "voa-lesson-1"
+  },
+  "voa-lesson-3": {
+    "name": "VOA Learning English, Let's Learn English Level 1",
+    "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-3-i-am-here/3126527.html",
+    "license": "Public domain with VOA credit",
+    "terms": "https://learningenglish.voanews.com/p/6861.html",
+    "discoverGroup": "voa-lesson-1"
+  },
+  "voa-lesson-4": {
+    "name": "VOA Learning English, Let's Learn English Level 1",
+    "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-4/3168920.html",
+    "license": "Public domain with VOA credit",
+    "terms": "https://learningenglish.voanews.com/p/6861.html",
+    "discoverGroup": "voa-lesson-1"
+  },
+  "jmdict": {
+    "name": "EDRDG JMdict, via jmdict-simplified",
+    "url": "https://github.com/scriptin/jmdict-simplified",
+    "license": "CC-BY-SA-4.0",
+    "terms": "https://www.edrdg.org/edrdg/licence.html"
+  },
+  "kanjidic2": {
+    "name": "KANJIDIC2",
+    "url": "https://github.com/scriptin/jmdict-simplified/releases/tag/3.6.2%2B20261201004531",
+    "license": "CC-BY-SA-4.0",
+    "terms": "https://www.edrdg.org/edrdg/licence.html"
+  },
+  "tomoshi": {
+    "name": "Tomoshi open dictionary",
+    "url": "https://github.com/tomoshi-app/tomoshi-dict-data",
+    "license": "CC-BY-SA-4.0",
+    "terms": "https://github.com/tomoshi-app/tomoshi-dict-data#license"
+  },
+  "openjlpt": {
+    "name": "OpenJLPT",
+    "url": "https://github.com/evanclan/OpenJLPT/tree/0d1d3410bec90bd4098a7c72de820543cb4f707c",
+    "license": "CC-BY-SA-4.0",
+    "terms": "Estimated headword and reading levels from OpenJLPT, based on Jonathan Waller's JLPT Resources and checked against JMdict. The compiled term mappings are shared under CC BY-SA 4.0."
+  },
+  "cmudict": {
+    "name": "Carnegie Mellon Pronouncing Dictionary",
+    "url": "https://github.com/cmusphinx/cmudict/tree/74790861f652b15e4ac49015a90074ad62a27690",
+    "license": "BSD-2-Clause",
+    "terms": "American English ARPAbet pronunciations from the pinned CMUdict revision, with the original copyright and license included in the pack."
+  },
+  "ecdict": {
+    "name": "Skywind ECDICT",
+    "url": "https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a",
+    "license": "MIT",
+    "terms": "https://github.com/skywind3000/ECDICT/blob/39cfb9672c0906b63569e0453c2e6abfb9ab182a/LICENSE"
+  },
+  "wordnet": {
+    "name": "Princeton WordNet 3.1",
+    "url": "https://wordnet.princeton.edu/",
+    "license": "Princeton WordNet 3.1 license",
+    "terms": "The complete publisher notice is in notices/wordnet-license.txt."
+  },
+  "krdict": {
+    "name": "National Institute of Korean Language, Korean Basic Dictionary (2026-11-19)",
+    "url": "https://krdict.korean.go.kr/download/downloadPopup",
+    "license": "CC-BY-SA-2.0-KR",
+    "terms": "https://krdict.korean.go.kr/kor/kboardPolicy/copyRightTermsInfo"
+  },
+  "tatoeba": {
+    "name": "Tatoeba Project and individual contributors",
+    "url": "https://downloads.tatoeba.org/exports/per_language/",
+    "license": "CC-BY-2.0-FR for general sentence exports",
+    "terms": "https://tatoeba.org/en/terms_of_use"
+  },
+  "ntt": {
+    "name": "Nitech Japanese Speech Database voice (Open JTalk)",
+    "url": "https://open-jtalk.sourceforge.net/",
+    "license": "CC-BY-3.0",
+    "terms": "https://creativecommons.org/licenses/by/3.0/"
+  },
+  "editorial": {
+    "name": "Typologue study annotations",
+    "url": "",
+    "license": "Project-authored study material",
+    "terms": ""
+  },
+  "piper": {
+    "name": "Piper LJ Speech English voice",
+    "url": "https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/en/en_US/ljspeech/medium",
+    "license": "See the LJ Speech voice model card",
+    "terms": "https://huggingface.co/rhasspy/piper-voices/blob/v1.0.0/en/en_US/ljspeech/medium/MODEL_CARD"
+  },
+  "gutenberg-grammar": {
+    "name": "Samuel Kirkham, English Grammar in Familiar Lectures",
+    "url": "https://www.gutenberg.org/ebooks/14070",
+    "license": "Public-domain source text in the United States",
+    "terms": "https://www.gutenberg.org/policy/license.html"
+  },
+  "typologue-ko-dialogue": {
+    "name": "Typologue original beginner dialogue",
+    "url": "",
+    "license": "Original Typologue practice material",
+    "terms": ""
+  },
+  "typologue-ja-cafe-dialogue": {
+    "name": "Typologue Japanese café dialogues",
+    "url": "",
+    "license": "Original Typologue practice material",
+    "terms": ""
+  },
+  "voa-lesson-5": {
+    "name": "VOA Learning English, Let's Learn English Level 1",
+    "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-5-where-are-you/3168971.html",
+    "license": "Public domain with VOA credit",
+    "terms": "https://learningenglish.voanews.com/p/6861.html",
+    "discoverGroup": "voa-lesson-1"
+  },
+  "voa-lesson-6": {
+    "name": "VOA Learning English, Let's Learn English Level 1",
+    "url": "https://learningenglish.voanews.com/a/lets-learn-english-lesson-6-where-is-the-gym/3225958.html",
+    "license": "Public domain with VOA credit",
+    "terms": "https://learningenglish.voanews.com/p/6861.html",
+    "discoverGroup": "voa-lesson-1"
+  }
+}

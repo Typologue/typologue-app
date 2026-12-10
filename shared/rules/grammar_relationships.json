@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "typologue-grammar-relationships",
+  "revision": 1,
+  "source": "Typologue Grammar Relationships, edition 1",
+  "relationships": [
+    {
+      "id": "ja.noun-copula-register",
+      "kind": "registerContrast",
+      "language": "ja",
+      "endpoints": ["typologue-grammar:ja.copula-de-aru", "typologue-grammar:ja.polite-desu"],
+      "explanation": {
+        "en": "Both forms can state an identity or classification with a noun predicate. である is plain and formal, often in writing. です is polite.",
+        "zh-CN": "这两种形式都可以用名词谓语陈述身份或类别。「である」是较正式的普通体，常见于书面语。「です」是礼貌体。"
+      }
+    },
+    {
+      "id": "ja.polite-predicate-endings",
+      "kind": "predicateContrast",
+      "language": "ja",
+      "endpoints": ["typologue-grammar:ja.polite-desu", "typologue-grammar:ja.polite-masu"],
+      "explanation": {
+        "en": "Both endings mark politeness. です follows a noun or adjective predicate. ます attaches to a verb stem.",
+        "zh-CN": "这两个结尾都表示礼貌。「です」接在名词或形容词谓语后。「ます」接在动词词干后。"
+      }
+    },
+    {
+      "id": "ko.formal-statement-and-question",
+      "kind": "sentenceTypeContrast",
+      "language": "ko",
+      "endpoints": ["typologue-grammar:ko.formal-declarative", "typologue-grammar:ko.formal-question"],
+      "explanation": {
+        "en": "The endings share the formal polite register. -습니다 / -ㅂ니다 makes a statement. -습니까 / -ㅂ니까 makes a question.",
+        "zh-CN": "这两组结尾都用于正式的敬语中。「-습니다 / -ㅂ니다」用于陈述句。「-습니까 / -ㅂ니까」用于疑问句。",
+        "ja": "どちらも改まった丁寧な文末表現です。「-습니다 / -ㅂ니다」は叙述に使います。「-습니까 / -ㅂ니까」は質問に使います。"
+      }
+    },
+    {
+      "id": "ko.formal-statement-predicates",
+      "kind": "predicateContrast",
+      "language": "ko",
+      "endpoints": ["typologue-grammar:ko.formal-declarative", "typologue-grammar:ko.formal-copula"],
+      "explanation": {
+        "en": "Both constructions make formal polite statements. -습니다 / -ㅂ니다 follows a verb or adjective stem. 입니다 follows a noun to state an identity or classification.",
+        "zh-CN": "这两种构式都用于正式的敬语陈述。「-습니다 / -ㅂ니다」接在动词或形容词词干后。「입니다」接在名词后，用于陈述身份或类别。",
+        "ja": "どちらも改まった丁寧な叙述に使います。「-습니다 / -ㅂ니다」は動詞や形容詞の語幹に付きます。「입니다」は名詞に続き、身分や分類を述べます。"
+      }
+    }
+  ]
+}

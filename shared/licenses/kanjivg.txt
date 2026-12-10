@@ -1,0 +1,10 @@
+KanjiVG is copyright Ulrich Apel and contributors.
+Project: https://kanjivg.tagaini.net/
+Source release: https://github.com/KanjiVG/kanjivg/releases/tag/r20250816
+License: Creative Commons Attribution-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-sa/3.0/
+
+Typologue distributes kanjivg-components.json under the same license.
+The derived data retains complete first-level visual element groupings from
+the release XML, flattens unnamed wrappers, and combines split parts of
+one element. Stroke drawings, variants and other metadata are omitted.

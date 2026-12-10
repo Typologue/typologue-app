@@ -1,0 +1,318 @@
+name: Build Typologue (2 Frontends x 5 Platforms)
+
+on:
+  push:
+    branches: [main, draft]
+  pull_request:
+    branches: [main, draft]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.15.0"
+  RUST_VERSION: "1.100.1"
+  FLUTTER_VERSION: "3.50.2"
+  JAVA_VERSION: "17"
+  ANDROID_PLATFORM: "android-36"
+  ANDROID_BUILD_TOOLS: "35.0.0"
+  ANDROID_NDK_VERSION: "30.0.16248370"
+  XCODE_VERSION: "16.2"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Standalone Test Suite
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout app repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev
+
+      - name: Setup Node.js (${{ env.NODE_VERSION }})
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Rust (${{ env.RUST_VERSION }})
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Setup Flutter (${{ env.FLUTTER_VERSION }})
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Fetch Flutter pub dependencies
+        working-directory: flutter
+        run: flutter pub get
+
+      - name: Run standalone test suite
+        run: npm test
+
+  desktop:
+    name: Desktop (${{ matrix.platform }} / ${{ matrix.frontend }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-22.04
+            frontend: web
+          - platform: linux
+            os: ubuntu-22.04
+            frontend: flutter
+          - platform: macos
+            os: macos-15
+            frontend: web
+          - platform: macos
+            os: macos-15
+            frontend: flutter
+          - platform: windows
+            os: windows-2022
+            frontend: web
+          - platform: windows
+            os: windows-2022
+            frontend: flutter
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout app repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux desktop dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            fonts-noto-cjk patchelf
+
+      - name: Select pinned Xcode (${{ env.XCODE_VERSION }})
+        if: matrix.platform == 'macos'
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+
+      - name: Setup Node.js (${{ env.NODE_VERSION }})
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Rust (${{ env.RUST_VERSION }})
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: desktop-${{ matrix.platform }}-${{ matrix.frontend }}
+
+      - name: Setup Flutter (${{ env.FLUTTER_VERSION }})
+        if: matrix.frontend == 'flutter'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Precache Flutter web SDK
+        if: matrix.frontend == 'flutter'
+        run: flutter precache --web
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Fetch pinned CJK font for Flutter build
+        if: matrix.frontend == 'flutter'
+        run: node scripts/fetch_flutter_fonts.mjs
+
+      - name: Build native desktop package
+        run: npm run build -- ${{ matrix.frontend }}
+
+      - name: Build portable browser package
+        run: npm run build -- ${{ matrix.frontend }} --browser
+
+      - name: Upload desktop and browser artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: typologue-${{ matrix.platform }}-${{ matrix.frontend }}
+          path: |
+            artifacts/${{ matrix.frontend }}/release/
+            artifacts/browser/${{ matrix.frontend }}/release/
+          if-no-files-found: error
+
+  android:
+    name: Android ARM64 (${{ matrix.frontend }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        frontend: [web, flutter]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout app repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (${{ env.NODE_VERSION }})
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Java (${{ env.JAVA_VERSION }})
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Android SDK and NDK (${{ env.ANDROID_NDK_VERSION }})
+        uses: android-actions/setup-android@v3
+        with:
+          packages: >-
+            platforms;${{ env.ANDROID_PLATFORM }}
+            build-tools;${{ env.ANDROID_BUILD_TOOLS }}
+            ndk;${{ env.ANDROID_NDK_VERSION }}
+
+      - name: Export NDK_HOME
+        run: echo "NDK_HOME=${ANDROID_HOME}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Setup Rust (${{ env.RUST_VERSION }} + aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: android-${{ matrix.frontend }}
+
+      - name: Setup Flutter (${{ env.FLUTTER_VERSION }})
+        if: matrix.frontend == 'flutter'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Precache Flutter web SDK
+        if: matrix.frontend == 'flutter'
+        run: flutter precache --web --no-linux --no-android
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Fetch pinned CJK font for Flutter build
+        if: matrix.frontend == 'flutter'
+        run: node scripts/fetch_flutter_fonts.mjs
+
+      - name: Build Android ARM64 APK
+        env:
+          TYPOLOGUE_ANDROID_TARGET: aarch64
+        run: npm run build -- ${{ matrix.frontend }} --android
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: typologue-android-${{ matrix.frontend }}
+          path: artifacts/android/${{ matrix.frontend }}/release/*.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS ARM64 (${{ matrix.frontend }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        frontend: [web, flutter]
+    runs-on: macos-15
+    steps:
+      - name: Checkout app repository
+        uses: actions/checkout@v4
+
+      - name: Select pinned Xcode (${{ env.XCODE_VERSION }})
+        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+
+      - name: Install pinned iOS host tools
+        run: brew install xcodegen cocoapods libimobiledevice
+
+      - name: Setup Node.js (${{ env.NODE_VERSION }})
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Setup Rust (${{ env.RUST_VERSION }} + aarch64-apple-ios)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-apple-ios
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ios-${{ matrix.frontend }}
+
+      - name: Setup Flutter (${{ env.FLUTTER_VERSION }})
+        if: matrix.frontend == 'flutter'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Precache Flutter web SDK
+        if: matrix.frontend == 'flutter'
+        run: flutter precache --web
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Fetch pinned CJK font for Flutter build
+        if: matrix.frontend == 'flutter'
+        run: node scripts/fetch_flutter_fonts.mjs
+
+      - name: Initialize Tauri iOS project
+        run: npm run tauri -- ios init --ci --skip-targets-install
+
+      - name: Build unsigned iOS ARM64 IPA
+        env:
+          TYPOLOGUE_IOS_TARGET: aarch64
+        run: npm run build -- ${{ matrix.frontend }} --ios
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: typologue-ios-${{ matrix.frontend }}
+          path: artifacts/ios/${{ matrix.frontend }}/release/*.ipa
+          if-no-files-found: error

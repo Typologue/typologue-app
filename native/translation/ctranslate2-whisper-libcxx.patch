@@ -1,0 +1,33 @@
+--- src/models/whisper.cc
++++ src/models/whisper.cc
+@@ -192 +192,5 @@
+-    class ApplyTimestampRules;
++    static std::shared_ptr<LogitsProcessor> make_timestamp_rules(size_t eot_id,
++                                                                 size_t no_timestamps_id,
++                                                                 size_t timestamp_begin_id,
++                                                                 size_t timestamp_end_id,
++                                                                 size_t max_initial_timestamp_id);
+@@ -337,5 +341,5 @@
+-          std::make_shared<ApplyTimestampRules>(_eot_id,
+-                                                _no_timestamps_id,
+-                                                timestamp_begin_id,
+-                                                timestamp_end_id,
+-                                                max_initial_timestamp_id));
++          make_timestamp_rules(_eot_id,
++                               _no_timestamps_id,
++                               timestamp_begin_id,
++                               timestamp_end_id,
++                               max_initial_timestamp_id));
+@@ -862,0 +867,12 @@
++
++    static std::shared_ptr<LogitsProcessor> make_timestamp_rules(size_t eot_id,
++                                                                 size_t no_timestamps_id,
++                                                                 size_t timestamp_begin_id,
++                                                                 size_t timestamp_end_id,
++                                                                 size_t max_initial_timestamp_id) {
++      return std::make_shared<ApplyTimestampRules>(eot_id,
++                                                   no_timestamps_id,
++                                                   timestamp_begin_id,
++                                                   timestamp_end_id,
++                                                   max_initial_timestamp_id);
++    }

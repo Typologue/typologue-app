@@ -1,0 +1,22 @@
+name: typologue_flutter
+description: Typologue Flutter frontend for the Tauri shell.
+version: 0.1.5
+publish_to: none
+environment:
+  sdk: ">=3.14.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  web: ^1.1.1
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/i18n/
+    - assets/kanji-components.json
+  fonts:
+    - family: TypologueCJK
+      fonts:
+        - asset: assets/fonts/NotoSansCJKsc-Regular.otf
+    - family: TypologueIPA
+      fonts:
+        - asset: assets/fonts/DejaVuSans-IPA.ttf

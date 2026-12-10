@@ -1,0 +1,125 @@
+{
+  "version": "1.0.0",
+  "sources": [
+    {
+      "id": "nhk_easy",
+      "lang": "ja",
+      "name": "NHK News Web Easy",
+      "type": "json_feed",
+      "url": "https://news.web.nhk/news/easy/news-list.json",
+      "difficulty": "N4-N3",
+      "hasNativeRuby": true,
+      "enabled": false
+    },
+    {
+      "id": "nhk_news_main",
+      "lang": "ja",
+      "name": "NHK ニュース 主要",
+      "type": "rss",
+      "url": "https://www.nhk.or.jp/rss/news/cat0.xml",
+      "difficulty": "N2-N1",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "yahoo_jp_top",
+      "lang": "ja",
+      "name": "Yahoo! ニュース 主要",
+      "type": "rss",
+      "url": "https://news.yahoo.co.jp/rss/topics/top-picks.xml",
+      "difficulty": "N2",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "voa_learning_en",
+      "lang": "en",
+      "name": "VOA Learning English",
+      "type": "rss",
+      "url": "https://learningenglish.voanews.com/api/zkm-qem_qv",
+      "difficulty": "A2-B1",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "bbc_world",
+      "lang": "en",
+      "name": "BBC News World",
+      "type": "rss",
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "difficulty": "B2-C1",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "npr_news",
+      "lang": "en",
+      "name": "NPR Top Stories",
+      "type": "rss",
+      "url": "https://feeds.npr.org/1001/rss.xml",
+      "difficulty": "B2",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "wikipedia_featured",
+      "lang": "en",
+      "name": "Wikipedia Featured",
+      "type": "atom",
+      "url": "https://en.wikipedia.org/w/api.php?action=featuredfeed&feed=featured&feedformat=atom",
+      "difficulty": "",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "wikipedia_featured_ja",
+      "lang": "ja",
+      "name": "Wikipedia 秀逸な記事",
+      "type": "atom",
+      "url": "https://ja.wikipedia.org/w/api.php?action=featuredfeed&feed=featured&feedformat=atom",
+      "difficulty": "",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "wikipedia_featured_ko",
+      "lang": "ko",
+      "name": "위키백과 알찬 글",
+      "type": "wikipedia_category",
+      "url": "https://ko.wikipedia.org/w/api.php?action=query&list=categorymembers&cmtitle=%EB%B6%84%EB%A5%98%3A%EC%95%8C%EC%B0%AC%20%EA%B8%80&cmnamespace=0&cmtype=page&cmprop=ids%7Ctitle&cmlimit=30&cmsort=timestamp&cmdir=desc&format=json&formatversion=2",
+      "difficulty": "",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "yonhap_ko",
+      "lang": "ko",
+      "name": "연합뉴스 최신기사",
+      "type": "rss",
+      "url": "https://www.yna.co.kr/rss/news.xml",
+      "difficulty": "TOPIK 4-5",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "hani_ko",
+      "lang": "ko",
+      "name": "한겨레 전체기사",
+      "type": "rss",
+      "url": "https://www.hani.co.kr/rss/",
+      "difficulty": "TOPIK 4-6",
+      "hasNativeRuby": false,
+      "enabled": true
+    },
+    {
+      "id": "kbs_world_ko",
+      "lang": "ko",
+      "name": "KBS WORLD Radio 연예가 소식",
+      "type": "rss",
+      "url": "https://world.kbs.co.kr/rss/rss_enternews.htm?lang=k",
+      "difficulty": "",
+      "hasNativeRuby": false,
+      "enabled": true
+    }
+  ]
+}

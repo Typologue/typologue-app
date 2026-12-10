@@ -1,0 +1,49 @@
+{
+  "archive": "lindera-ipadic-6.2.0.zip",
+  "sha256": "5ed4bba6b429030b0387df67d40d5751d35dedef0306f4bac6d957cad5f04b72",
+  "url": "https://github.com/lindera/lindera/releases/download/v6.2.0/lindera-ipadic-6.2.0.zip",
+  "source": "ipadic",
+  "directory": "morphology/lindera-ipadic",
+  "files": {
+    "NOTICE.txt": {
+      "bytes": 4092,
+      "sha256": "2cf235bf0842d6d61eb0244fb22e645a321b12408a3cf75feb3a53577d885bde"
+    },
+    "char_def.bin": {
+      "bytes": 2360,
+      "sha256": "ef37cf70d7e72ec023bec8e632783a6fe255b2d5fd1bce22600b595fccae48b1"
+    },
+    "dict.trie": {
+      "bytes": 4587532,
+      "sha256": "b176188057bbd78fa73c2161db1f00fbabf9afbc3471732c4b549bf707413dfb"
+    },
+    "dict.vals": {
+      "bytes": 3921250,
+      "sha256": "62af946542a17c4f16cf1122cb069b5d26f7cf652066b3b846cc4c230b6a8aa1"
+    },
+    "dict.valsidx": {
+      "bytes": 1303480,
+      "sha256": "f1b17f1c4682a5bd42dabe95ab7cefb461c888b839a18d213dd5c7133d3a1a76"
+    },
+    "dict.words": {
+      "bytes": 32674733,
+      "sha256": "fc1d924e12af84a352feccce35b772383322760ee2b3da4be0e173ad82953938"
+    },
+    "dict.wordsidx": {
+      "bytes": 1568504,
+      "sha256": "a38e0b55d6e0fa67555078f8beb6f634f264b2a6b2ea2c9a7aa111f085ada721"
+    },
+    "matrix.mtx": {
+      "bytes": 3463718,
+      "sha256": "915733be6589bee90b8f2af5cd314c384a1f9a2fc3af498384555986447b168b"
+    },
+    "metadata.json": {
+      "bytes": 779,
+      "sha256": "305addfbf05e41d985a1541035c79a7b6f8ae254e4bc94f1721be21adf31068f"
+    },
+    "unk.bin": {
+      "bytes": 2492,
+      "sha256": "3eeebe0ef3f8907be325aa3acb0ccbd4ccb6f5ac20ff3dd0742ff1af1c468da6"
+    }
+  }
+}

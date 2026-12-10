@@ -1,0 +1,326 @@
+--- a/sherpa-onnx/csrc/macros.h
++++ b/sherpa-onnx/csrc/macros.h
+@@ -9,0 +10 @@
++#include <stdexcept>
+@@ -54 +55 @@
+-#define SHERPA_ONNX_EXIT(code) exit(code)
++#define SHERPA_ONNX_EXIT(code) throw std::runtime_error("invalid Sherpa-ONNX input")
+--- a/sherpa-onnx/csrc/file-utils.cc
++++ b/sherpa-onnx/csrc/file-utils.cc
+@@ -24 +24 @@
+-    exit(-1);
++    SHERPA_ONNX_EXIT(-1);
+@@ -65 +65 @@
+-    exit(-1);
++    SHERPA_ONNX_EXIT(-1);
+--- a/sherpa-onnx/csrc/melo-tts-lexicon.cc
++++ b/sherpa-onnx/csrc/melo-tts-lexicon.cc
+@@ -268 +268 @@
+-        exit(-1);
++        SHERPA_ONNX_EXIT(-1);
+@@ -280 +280 @@
+-          exit(-1);
++          SHERPA_ONNX_EXIT(-1);
+@@ -291 +291 @@
+-        exit(-1);
++        SHERPA_ONNX_EXIT(-1);
+--- a/sherpa-onnx/csrc/offline-tts-character-frontend.cc
++++ b/sherpa-onnx/csrc/offline-tts-character-frontend.cc
+@@ -56 +56 @@
+-      exit(-1);
++      SHERPA_ONNX_EXIT(-1);
+@@ -69 +69 @@
+-      exit(-1);
++      SHERPA_ONNX_EXIT(-1);
+@@ -77 +77 @@
+-      exit(-1);
++      SHERPA_ONNX_EXIT(-1);
+--- a/sherpa-onnx/csrc/offline-tts-vits-model.cc
++++ b/sherpa-onnx/csrc/offline-tts-vits-model.cc
+@@ -7,0 +8,2 @@
++#include <chrono>
++#include <condition_variable>
+@@ -8,0 +11 @@
++#include <mutex>
+@@ -9,0 +13 @@
++#include <thread>
+@@ -27,0 +32,38 @@
++namespace {
++using Clock = std::chrono::steady_clock;
++thread_local Clock::time_point vits_deadline = Clock::time_point::max();
++
++class DeadlineRun {
++ public:
++  explicit DeadlineRun(Clock::time_point deadline)
++      : worker_([this, deadline] {
++          std::unique_lock<std::mutex> lock(mutex_);
++          if (!completed_.wait_until(lock, deadline, [this] { return done_; })) {
++            try {
++              options.SetTerminate();
++            } catch (const Ort::Exception &) {
++            }
++          }
++        }) {}
++
++  ~DeadlineRun() {
++    {
++      std::lock_guard<std::mutex> lock(mutex_);
++      done_ = true;
++    }
++    completed_.notify_one();
++    worker_.join();
++  }
++
++  Ort::RunOptions options;
++
++ private:
++  std::mutex mutex_;
++  std::condition_variable completed_;
++  bool done_ = false;
++  std::thread worker_;
++};
++}  // namespace
++
++void SetVitsDeadline(Clock::time_point deadline) { vits_deadline = deadline; }
++
+@@ -71 +113 @@
+-      exit(-1);
++      SHERPA_ONNX_EXIT(-1);
+@@ -111,5 +153 @@
+-    auto out =
+-        sess_->Run({}, input_names_ptr_.data(), inputs.data(), inputs.size(),
+-                   output_names_ptr_.data(), output_names_ptr_.size());
+-
+-    return std::move(out[0]);
++    return RunSession(inputs);
+@@ -120,0 +159,12 @@
++  Ort::Value RunSession(const std::vector<Ort::Value> &inputs) {
++    if (inputs.size() > input_names_.size() || output_names_.empty() ||
++        Clock::now() >= vits_deadline) {
++      SHERPA_ONNX_EXIT(-1);
++    }
++    DeadlineRun run(vits_deadline);
++    auto output = sess_->Run(run.options, input_names_ptr_.data(), inputs.data(),
++                            inputs.size(), output_names_ptr_.data(),
++                            output_names_ptr_.size());
++    return std::move(output.at(0));
++  }
++
+@@ -157,0 +208,3 @@
++    if (meta_data_.sample_rate < 8000 || meta_data_.sample_rate > 48000) {
++      SHERPA_ONNX_EXIT(-1);
++    }
+@@ -205 +258 @@
+-        exit(-1);
++        SHERPA_ONNX_EXIT(-1);
+@@ -222 +275 @@
+-      exit(-1);
++      SHERPA_ONNX_EXIT(-1);
+@@ -268,5 +321 @@
+-    auto out =
+-        sess_->Run({}, input_names_ptr_.data(), inputs.data(), inputs.size(),
+-                   output_names_ptr_.data(), output_names_ptr_.size());
+-
+-    return std::move(out[0]);
++    return RunSession(inputs);
+@@ -283 +332 @@
+-      exit(-1);
++      SHERPA_ONNX_EXIT(-1);
+@@ -326,5 +375 @@
+-    auto out =
+-        sess_->Run({}, input_names_ptr_.data(), inputs.data(), inputs.size(),
+-                   output_names_ptr_.data(), output_names_ptr_.size());
+-
+-    return std::move(out[0]);
++    return RunSession(inputs);
+--- a/sherpa-onnx/csrc/offline-tts-vits-impl.h
++++ b/sherpa-onnx/csrc/offline-tts-vits-impl.h
+@@ -24,0 +25 @@
++#ifdef TYPOLOGUE_ENABLE_ESPEAK
+@@ -25,0 +27 @@
++#endif
+@@ -214 +216 @@
+-      SHERPA_ONNX_LOGE("Failed to convert %s to token IDs", text.c_str());
++      SHERPA_ONNX_LOGE("Failed to convert speech text to token IDs");
+@@ -344,0 +347,8 @@
++#ifdef TYPOLOGUE_ENABLE_ESPEAK
++    } else if ((meta_data.is_piper || meta_data.is_coqui ||
++                meta_data.is_icefall) &&
++               !config_.model.vits.data_dir.empty()) {
++      frontend_ = std::make_unique<PiperPhonemizeLexicon>(
++          mgr, config_.model.vits.tokens, config_.model.vits.data_dir,
++          meta_data);
++#endif
+@@ -357,6 +366,0 @@
+-    } else if ((meta_data.is_piper || meta_data.is_coqui ||
+-                meta_data.is_icefall) &&
+-               !config_.model.vits.data_dir.empty()) {
+-      frontend_ = std::make_unique<PiperPhonemizeLexicon>(
+-          mgr, config_.model.vits.tokens, config_.model.vits.data_dir,
+-          meta_data);
+@@ -382,0 +387,8 @@
++#ifdef TYPOLOGUE_ENABLE_ESPEAK
++    } else if ((meta_data.is_piper || meta_data.is_coqui ||
++                meta_data.is_icefall) &&
++               !config_.model.vits.data_dir.empty()) {
++      frontend_ = std::make_unique<PiperPhonemizeLexicon>(
++          config_.model.vits.tokens, config_.model.vits.data_dir,
++          model_->GetMetaData());
++#endif
+@@ -395,6 +406,0 @@
+-    } else if ((meta_data.is_piper || meta_data.is_coqui ||
+-                meta_data.is_icefall) &&
+-               !config_.model.vits.data_dir.empty()) {
+-      frontend_ = std::make_unique<PiperPhonemizeLexicon>(
+-          config_.model.vits.tokens, config_.model.vits.data_dir,
+-          model_->GetMetaData());
+@@ -417,3 +423,4 @@
+-    int32_t num_tokens = 0;
+-    for (const auto &k : tokens) {
+-      num_tokens += k.size();
++    size_t num_tokens = 0;
++    for (const auto &sentence : tokens) {
++      num_tokens += sentence.size();
++      if (num_tokens > 8192) SHERPA_ONNX_EXIT(-1);
+@@ -420,0 +428 @@
++    if (num_tokens == 0) SHERPA_ONNX_EXIT(-1);
+@@ -458,7 +466,5 @@
+-    std::vector<int64_t> audio_shape =
+-        audio.GetTensorTypeAndShapeInfo().GetShape();
+-
+-    int64_t total = 1;
+-    // The output shape may be (1, 1, total) or (1, total) or (total,)
+-    for (auto i : audio_shape) {
+-      total *= i;
++    auto shape = audio.GetTensorTypeAndShapeInfo();
++    const size_t total = shape.GetElementCount();
++    if (shape.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
++        total == 0 || total > (4 * 1024 * 1024 - 44) / 2) {
++      SHERPA_ONNX_EXIT(-1);
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -498,7 +497,0 @@
+-if(SHERPA_ONNX_ENABLE_TTS)
+-  include(espeak-ng-for-piper)
+-  set(ESPEAK_NG_DIR ${espeak_ng_SOURCE_DIR})
+-  message(STATUS "ESPEAK_NG_DIR: ${ESPEAK_NG_DIR}")
+-  include(piper-phonemize)
+-endif()
+-
+@@ -535,0 +529,7 @@
++option(TYPOLOGUE_ENABLE_ESPEAK "Enable the pinned eSpeak frontend" OFF)
++if(SHERPA_ONNX_ENABLE_TTS AND TYPOLOGUE_ENABLE_ESPEAK)
++  include(espeak-ng-for-piper)
++  set(ESPEAK_NG_DIR ${espeak_ng_SOURCE_DIR})
++  include(piper-phonemize)
++endif()
++
+--- a/sherpa-onnx/csrc/CMakeLists.txt
++++ b/sherpa-onnx/csrc/CMakeLists.txt
+@@ -247,2 +246,0 @@
+-    hifigan-vocoder.cc
+-    kokoro-multi-lang-lexicon.cc
+@@ -250 +247,0 @@
+-    matcha-tts-lexicon.cc
+@@ -256 +252,0 @@
+-    offline-tts-kitten-model.cc
+@@ -258 +253,0 @@
+-    offline-tts-kokoro-model.cc
+@@ -260 +254,0 @@
+-    offline-tts-matcha-model.cc
+@@ -265 +258,0 @@
+-    offline-tts-zipvoice-model.cc
+@@ -267,3 +259,0 @@
+-    piper-phonemize-lexicon.cc
+-    vocoder.cc
+-    vocos-vocoder.cc
+@@ -298,0 +289,4 @@
++if(SHERPA_ONNX_ENABLE_TTS AND TYPOLOGUE_ENABLE_ESPEAK)
++  list(APPEND sources piper-phonemize-lexicon.cc)
++endif()
++
+@@ -417,5 +410,0 @@
+-if(SHERPA_ONNX_ENABLE_TTS)
+-  target_link_libraries(sherpa-onnx-core
+-    piper_phonemize)
+-endif()
+-
+@@ -835,0 +825,5 @@
++
++if(SHERPA_ONNX_ENABLE_TTS AND TYPOLOGUE_ENABLE_ESPEAK)
++  target_compile_definitions(sherpa-onnx-core PRIVATE TYPOLOGUE_ENABLE_ESPEAK)
++  target_link_libraries(sherpa-onnx-core piper_phonemize)
++endif()
+--- a/sherpa-onnx/csrc/offline-tts-impl.cc
++++ b/sherpa-onnx/csrc/offline-tts-impl.cc
+@@ -19,3 +18,0 @@
+-#include "sherpa-onnx/csrc/offline-tts-kitten-impl.h"
+-#include "sherpa-onnx/csrc/offline-tts-kokoro-impl.h"
+-#include "sherpa-onnx/csrc/offline-tts-matcha-impl.h"
+@@ -23 +19,0 @@
+-#include "sherpa-onnx/csrc/offline-tts-zipvoice-impl.h"
+@@ -43,9 +38,0 @@
+-  } else if (!config.model.matcha.acoustic_model.empty()) {
+-    return std::make_unique<OfflineTtsMatchaImpl>(config);
+-  } else if (!config.model.zipvoice.encoder.empty() &&
+-             !config.model.zipvoice.decoder.empty()) {
+-    return std::make_unique<OfflineTtsZipvoiceImpl>(config);
+-  } else if (!config.model.kokoro.model.empty()) {
+-    return std::make_unique<OfflineTtsKokoroImpl>(config);
+-  } else if (!config.model.kitten.model.empty()) {
+-    return std::make_unique<OfflineTtsKittenImpl>(config);
+@@ -64,9 +50,0 @@
+-  } else if (!config.model.matcha.acoustic_model.empty()) {
+-    return std::make_unique<OfflineTtsMatchaImpl>(mgr, config);
+-  } else if (!config.model.zipvoice.encoder.empty() &&
+-             !config.model.zipvoice.decoder.empty()) {
+-    return std::make_unique<OfflineTtsZipvoiceImpl>(mgr, config);
+-  } else if (!config.model.kokoro.model.empty()) {
+-    return std::make_unique<OfflineTtsKokoroImpl>(mgr, config);
+-  } else if (!config.model.kitten.model.empty()) {
+-    return std::make_unique<OfflineTtsKittenImpl>(mgr, config);
+--- a/sherpa-onnx/csrc/piper-phonemize-lexicon.cc
++++ b/sherpa-onnx/csrc/piper-phonemize-lexicon.cc
+@@ -27,0 +28 @@
++#include "espeak-ng/espeak_ng.h"
+@@ -302,16 +303,6 @@
+-  static std::once_flag init_flag;
+-  std::call_once(init_flag, [data_dir]() {
+-#if __ANDROID_API__ >= 9 || defined(__OHOS__)
+-    if (data_dir[0] != '/') {
+-      SHERPA_ONNX_LOGE(
+-          "You need to follow our examples to copy the espeak-ng-data "
+-          "directory from the assets folder to an external storage directory.");
+-
+-      SHERPA_ONNX_LOGE(
+-          "Hint: Please see\n"
+-          "https://github.com/k2-fsa/sherpa-onnx/blob/master/android/"
+-          "SherpaOnnxTtsEngine/app/src/main/java/com/k2fsa/sherpa/onnx/tts/"
+-          "engine/TtsEngine.kt#L188\n"
+-          "The function copyDataDir()\n");
+-    }
+-#endif
++  espeak_ng_InitializePath(data_dir.c_str());
++  const char *selected_path = nullptr;
++  espeak_Info(&selected_path);
++  if (!selected_path || data_dir != selected_path) {
++    SHERPA_ONNX_EXIT(-1);
++  }
+@@ -319,10 +310,7 @@
+-    int32_t result =
+-        espeak_Initialize(AUDIO_OUTPUT_SYNCHRONOUS, 0, data_dir.c_str(), 0);
+-    if (result != 22050) {
+-      SHERPA_ONNX_LOGE(
+-          "Failed to initialize espeak-ng with data dir: %s. Return code is: "
+-          "%d",
+-          data_dir.c_str(), result);
+-      SHERPA_ONNX_EXIT(-1);
+-    }
+-  });
++  espeak_ng_ERROR_CONTEXT context = nullptr;
++  const auto status = espeak_ng_Initialize(&context);
++  espeak_ng_ClearErrorContext(&context);
++  if (status != ENS_OK || espeak_ng_GetSampleRate() != 22050 ||
++      espeak_ng_InitializeOutput(ENOUTPUT_MODE_SYNCHRONOUS, 0, nullptr) != ENS_OK) {
++    SHERPA_ONNX_EXIT(-1);
++  }

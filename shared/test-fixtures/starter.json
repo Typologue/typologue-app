@@ -1,0 +1,720 @@
+{
+  "lessonSequences": [
+    ["voa-level-1-lesson-1", "voa-level-1-lesson-2", "voa-level-1-lesson-3", "voa-level-1-lesson-4", "voa-level-1-lesson-5", "voa-level-1-lesson-6"],
+    ["korean-library-dialogue", "korean-library-borrowing"],
+    ["japanese-cafe-tea", "japanese-cafe-coffee"]
+  ],
+  "tracks": [
+    {
+      "id": "ja-zh-CN",
+      "target": "ja",
+      "reference": "zh-CN"
+    },
+    {
+      "id": "ja-en",
+      "target": "ja",
+      "reference": "en"
+    },
+    {
+      "id": "en-zh-CN",
+      "target": "en",
+      "reference": "zh-CN"
+    },
+    {
+      "id": "ko-zh-CN",
+      "target": "ko",
+      "reference": "zh-CN"
+    },
+    {
+      "id": "ko-en",
+      "target": "ko",
+      "reference": "en"
+    },
+    {
+      "id": "ko-ja",
+      "target": "ko",
+      "reference": "ja"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "soseki-cat-opening",
+      "revision": 1,
+      "target": "ja",
+      "title": "吾輩は猫である",
+      "author": "夏目漱石",
+      "source": "aozora",
+      "level": "Literature",
+      "sentences": [
+        {
+          "text": "吾輩は猫である。",
+          "units": [
+            {
+              "text": "吾輩",
+              "reading": "わがはい",
+              "keys": [
+                "wagahai"
+              ],
+              "gloss": {
+                "en": "I (affected or self-important)",
+                "zh-CN": "吾辈；我（语气自负）"
+              },
+              "romaji": "wa ga ha i"
+            },
+            {
+              "text": "は",
+              "keys": [
+                "ha"
+              ],
+              "gloss": {
+                "en": "topic marker",
+                "zh-CN": "提示主题的助词"
+              },
+              "romaji": "ha",
+              "pronunciation": "wa"
+            },
+            {
+              "text": "猫",
+              "reading": "ねこ",
+              "keys": [
+                "neko"
+              ],
+              "gloss": {
+                "en": "cat",
+                "zh-CN": "猫"
+              },
+              "glossSenses": {
+                "en": {"source": "jmdict", "entry": "1467640:1"},
+                "zh-CN": {"source": "tomoshi", "entry": "1467640:1"}
+              },
+              "romaji": "neko"
+            },
+            {
+              "text": "である",
+              "keys": [
+                "dearu"
+              ],
+              "gloss": {
+                "en": "to be (plain literary copula)",
+                "zh-CN": "是（书面语判断形式）"
+              },
+              "romaji": "dearu"
+            },
+            {
+              "text": "。"
+            }
+          ],
+          "translations": {
+            "en": "I am a cat.",
+            "zh-CN": "我是一只猫。"
+          },
+          "grammar": [
+            {
+              "form": "は",
+              "source": "irodori",
+              "anchor": [
+                1,
+                2
+              ],
+              "explanation": {
+                "en": "Marks the topic and is pronounced wa.",
+                "zh-CN": "提示谈论的主题，读作 wa。"
+              }
+            },
+            {
+              "form": "である",
+              "source": "irodori",
+              "anchor": [
+                3,
+                4
+              ],
+              "explanation": {
+                "en": "The plain literary copula, corresponding to polite です.",
+                "zh-CN": "书面语的普通体判断形式，对应礼貌体的 です。"
+              }
+            }
+          ]
+        },
+        {
+          "text": "名前はまだ無い。",
+          "units": [
+            {
+              "text": "名前",
+              "reading": "なまえ",
+              "keys": [
+                "namae"
+              ],
+              "gloss": {
+                "en": "name",
+                "zh-CN": "名字"
+              },
+              "glossSenses": {
+                "en": {"source": "jmdict", "entry": "1531710:1"},
+                "zh-CN": {"source": "tomoshi", "entry": "1531710:1"}
+              },
+              "romaji": "namae"
+            },
+            {
+              "text": "は",
+              "keys": [
+                "ha"
+              ],
+              "gloss": {
+                "en": "topic marker",
+                "zh-CN": "提示主题的助词"
+              },
+              "romaji": "ha",
+              "pronunciation": "wa"
+            },
+            {
+              "text": "まだ",
+              "keys": [
+                "mada"
+              ],
+              "gloss": {
+                "en": "yet; still",
+                "zh-CN": "还；尚"
+              },
+              "romaji": "mada"
+            },
+            {
+              "text": "無い",
+              "reading": "ない",
+              "keys": [
+                "nai"
+              ],
+              "gloss": {
+                "en": "there is no; have no",
+                "zh-CN": "不存在；没有"
+              },
+              "romaji": "nai"
+            },
+            {
+              "text": "。"
+            }
+          ],
+          "translations": {
+            "en": "I have no name yet.",
+            "zh-CN": "还没有名字。"
+          },
+          "grammar": [
+            {
+              "form": "まだ + negative",
+              "source": "irodori",
+              "anchor": [
+                2,
+                4
+              ],
+              "explanation": {
+                "en": "With a negative expression, まだ indicates something has yet to happen or become true.",
+                "zh-CN": "まだ 与否定形式搭配，表示事情尚未发生或状态尚未成立。"
+              }
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "text": "名前のない猫が自分を紹介する。",
+        "translations": {
+          "zh-CN": "一只还没有名字的猫介绍了自己。",
+          "en": "A nameless cat introduces itself."
+        }
+      }
+    },
+    {
+      "id": "irodori-greetings",
+      "revision": 1,
+      "target": "ja",
+      "title": "おはようございます",
+      "author": "The Japan Foundation",
+      "source": "irodori-lesson-1",
+      "level": "A1",
+      "sentences": [
+        {
+          "text": "おはようございます。",
+          "units": [
+            {
+              "text": "おはよう",
+              "keys": [
+                "ohayou"
+              ],
+              "gloss": {
+                "en": "good morning",
+                "zh-CN": "早上好"
+              },
+              "romaji": "ohayou"
+            },
+            {
+              "text": "ございます",
+              "keys": [
+                "gozaimasu"
+              ],
+              "gloss": {
+                "en": "polite ending used in this greeting",
+                "zh-CN": "这个问候语里的礼貌表达"
+              },
+              "romaji": "gozaimasu"
+            },
+            {
+              "text": "。"
+            }
+          ],
+          "translations": {
+            "en": "Good morning.",
+            "zh-CN": "早上好。"
+          },
+          "grammar": [
+            {
+              "form": "おはようございます",
+              "source": "irodori-lesson-1",
+              "anchor": [
+                0,
+                2
+              ],
+              "explanation": {
+                "en": "Use the full greeting in a polite interaction. おはよう is the informal version.",
+                "zh-CN": "完整说法适用于需要礼貌的场合。おはよう 是较随意的说法。"
+              }
+            }
+          ]
+        },
+        {
+          "text": "こんにちは。",
+          "units": [
+            {
+              "text": "こんにちは",
+              "keys": [
+                "konnichiwa",
+                "konnitiwa",
+                "konnichiha",
+                "konnitiha"
+              ],
+              "gloss": {
+                "en": "hello; good afternoon",
+                "zh-CN": "你好；下午好"
+              },
+              "romaji": "konnichiwa"
+            },
+            {
+              "text": "。"
+            }
+          ],
+          "translations": {
+            "en": "Hello.",
+            "zh-CN": "你好。"
+          },
+          "grammar": [
+            {
+              "form": "こんにちは",
+              "source": "irodori-lesson-1",
+              "anchor": [
+                0,
+                1
+              ],
+              "explanation": {
+                "en": "In this daytime greeting, the final は is pronounced wa.",
+                "zh-CN": "这个白天的问候语末尾写作 は，读作 wa。"
+              }
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "text": "朝と昼のあいさつを練習する。",
+        "translations": {
+          "zh-CN": "练习早上和白天见面时的问候。",
+          "en": "Practice greetings for the morning and daytime."
+        }
+      }
+    },
+    {
+      "id": "voa-welcome",
+      "revision": 1,
+      "target": "en",
+      "title": "Welcome!",
+      "author": "VOA Learning English",
+      "source": "voa-lesson-1",
+      "level": "Beginner",
+      "sentences": [
+        {
+          "text": "I am Pete.",
+          "speaker": "Pete",
+          "translations": {
+            "zh-CN": "我是皮特。"
+          },
+          "grammar": [
+            {
+              "form": "I + am + name",
+              "source": "voa-lesson-1",
+              "anchor": [
+                0,
+                5
+              ],
+              "explanation": {
+                "zh-CN": "主语是 I 时，be 动词用 am。后面接名字可以介绍自己。"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Nice to meet you.",
+          "speaker": "Anna",
+          "translations": {
+            "zh-CN": "很高兴认识你。"
+          },
+          "grammar": [
+            {
+              "form": "Nice to meet you",
+              "source": "voa-lesson-1",
+              "anchor": [
+                0,
+                7
+              ],
+              "explanation": {
+                "zh-CN": "这是初次见面常用的问候语。to meet you 表示让说话人感到高兴的事情。"
+              }
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "text": "Pete introduces himself, and Anna says she is pleased to meet him.",
+        "translations": {
+          "zh-CN": "皮特介绍了自己，安娜表示很高兴认识他。"
+        }
+      }
+    },
+    {
+      "id": "kirkham-grammar",
+      "revision": 1,
+      "target": "en",
+      "title": "English Grammar in Familiar Lectures",
+      "author": "Samuel Kirkham",
+      "source": "gutenberg-grammar",
+      "level": "Literature",
+      "sentences": [
+        {
+          "text": "GRAMMAR is the science of language.",
+          "translations": {
+            "zh-CN": "语法是研究语言的学问。"
+          },
+          "grammar": [
+            {
+              "form": "Subject + is + noun phrase",
+              "source": "gutenberg-grammar",
+              "anchor": [
+                0,
+                11
+              ],
+              "explanation": {
+                "zh-CN": "is 连接主语 GRAMMAR 与表语 the science of language。of language 修饰 science。"
+              }
+            }
+          ]
+        },
+        {
+          "text": "Grammar may be divided into two species, universal and particular.",
+          "translations": {
+            "zh-CN": "语法可以分为两类：普遍语法和特殊语法。"
+          },
+          "grammar": [
+            {
+              "form": "may be divided into",
+              "source": "gutenberg-grammar",
+              "anchor": [
+                2,
+                11
+              ],
+              "explanation": {
+                "zh-CN": "may 表示可能，be divided 构成被动语态，into 引出分类结果。"
+              }
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "text": "The passage defines grammar and divides it into two kinds.",
+        "translations": {
+          "zh-CN": "这一段给出语法的定义，并将语法分成两类。"
+        }
+      }
+    },
+    {
+      "id": "korean-library-dialogue",
+      "revision": 1,
+      "target": "ko",
+      "title": "도서관에 가요",
+      "author": "Typologue",
+      "source": "typologue-ko-dialogue",
+      "level": "Beginner",
+      "sentences": [
+        {
+          "text": "안녕하세요.",
+          "speaker": "민지",
+          "units": [
+            {
+              "text": "안녕하세요",
+              "keys": [
+                "dkssudgktpdy"
+              ]
+            },
+            {
+              "text": "."
+            }
+          ],
+          "translations": {
+            "en": "Hello.",
+            "zh-CN": "你好。",
+            "ja": "こんにちは。"
+          },
+          "grammar": []
+        },
+        {
+          "text": "어디에 가세요?",
+          "speaker": "민지",
+          "units": [
+            {
+              "text": "어디",
+              "keys": [
+                "djel"
+              ]
+            },
+            {
+              "text": "에",
+              "keys": [
+                "dp"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "가세요",
+              "keys": [
+                "rktpdy"
+              ]
+            },
+            {
+              "text": "?"
+            }
+          ],
+          "translations": {
+            "en": "Where are you going?",
+            "zh-CN": "你要去哪里？",
+            "ja": "どこへ行くんですか。"
+          },
+          "grammar": []
+        },
+        {
+          "text": "도서관에 갑니다.",
+          "speaker": "준호",
+          "units": [
+            {
+              "text": "도서관",
+              "keys": [
+                "ehtjrhks"
+              ]
+            },
+            {
+              "text": "에",
+              "keys": [
+                "dp"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "갑니다",
+              "keys": [
+                "rkqslek"
+              ]
+            },
+            {
+              "text": "."
+            }
+          ],
+          "translations": {
+            "en": "I'm going to the library.",
+            "zh-CN": "我去图书馆。",
+            "ja": "図書館へ行きます。"
+          },
+          "grammar": []
+        },
+        {
+          "text": "저도 같이 가요.",
+          "speaker": "민지",
+          "units": [
+            {
+              "text": "저",
+              "keys": [
+                "wj"
+              ]
+            },
+            {
+              "text": "도",
+              "keys": [
+                "eh"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "같이",
+              "keys": [
+                "rkxdl"
+              ]
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "가요",
+              "keys": [
+                "rkdy"
+              ]
+            },
+            {
+              "text": "."
+            }
+          ],
+          "translations": {
+            "en": "I'll go with you.",
+            "zh-CN": "我也一起去。",
+            "ja": "私も一緒に行きます。"
+          },
+          "grammar": []
+        }
+      ],
+      "summary": {
+        "text": "민지와 준호가 도서관에 같이 가요.",
+        "translations": {
+          "en": "Minji and Junho go to the library together.",
+          "zh-CN": "敏智和俊浩一起去图书馆。",
+          "ja": "ミンジとジュノは一緒に図書館へ行きます。"
+        }
+      }
+    },
+    {
+      "id": "korean-library-borrowing",
+      "revision": 1,
+      "target": "ko",
+      "title": "책을 빌려요",
+      "author": "Typologue",
+      "source": "typologue-ko-dialogue",
+      "level": "Beginner",
+      "sentences": [
+        {
+          "text": "이 책을 빌릴 수 있어요?",
+          "speaker": "민지",
+          "units": [
+            {"text": "이", "keys": ["dl"]},
+            {"text": " "},
+            {"text": "책", "keys": ["cor"]},
+            {"text": "을", "keys": ["dmf"]},
+            {"text": " "},
+            {"text": "빌릴", "keys": ["qlfflf"]},
+            {"text": " "},
+            {"text": "수", "keys": ["tn"]},
+            {"text": " "},
+            {"text": "있어요", "keys": ["dlTdjdy"]},
+            {"text": "?"}
+          ],
+          "translations": {
+            "en": "Can I borrow this book?",
+            "zh-CN": "这本书能借吗？",
+            "ja": "この本を借りてもいいですか。"
+          },
+          "grammar": []
+        },
+        {
+          "text": "네, 회원증을 보여 주세요.",
+          "speaker": "사서",
+          "units": [
+            {"text": "네", "keys": ["sp"]},
+            {"text": ","},
+            {"text": " "},
+            {"text": "회원증", "keys": ["ghldnjswmd"]},
+            {"text": "을", "keys": ["dmf"]},
+            {"text": " "},
+            {"text": "보여", "keys": ["qhdu"]},
+            {"text": " "},
+            {"text": "주세요", "keys": ["wntpdy"]},
+            {"text": "."}
+          ],
+          "translations": {
+            "en": "Yes, please show me your library card.",
+            "zh-CN": "可以，请出示您的借书证。",
+            "ja": "はい、図書館の利用カードを見せてください。"
+          },
+          "grammar": []
+        },
+        {
+          "text": "여기 있어요.",
+          "speaker": "민지",
+          "units": [
+            {"text": "여기", "keys": ["durl"]},
+            {"text": " "},
+            {"text": "있어요", "keys": ["dlTdjdy"]},
+            {"text": "."}
+          ],
+          "translations": {
+            "en": "Here you go.",
+            "zh-CN": "给您。",
+            "ja": "はい、どうぞ。"
+          },
+          "grammar": []
+        },
+        {
+          "text": "다음 주 화요일까지 반납해 주세요.",
+          "speaker": "사서",
+          "units": [
+            {"text": "다음", "keys": ["ekdma"]},
+            {"text": " "},
+            {"text": "주", "keys": ["wn"]},
+            {"text": " "},
+            {"text": "화요일", "keys": ["ghkdydlf"]},
+            {"text": "까지", "keys": ["Rkwl"]},
+            {"text": " "},
+            {"text": "반납해", "keys": ["qksskqgo"]},
+            {"text": " "},
+            {"text": "주세요", "keys": ["wntpdy"]},
+            {"text": "."}
+          ],
+          "translations": {
+            "en": "Please return it by next Tuesday.",
+            "zh-CN": "请最晚在下周二归还。",
+            "ja": "来週の火曜日までに返してください。"
+          },
+          "grammar": []
+        },
+        {
+          "text": "네, 감사합니다.",
+          "speaker": "민지",
+          "units": [
+            {"text": "네", "keys": ["sp"]},
+            {"text": ","},
+            {"text": " "},
+            {"text": "감사합니다", "keys": ["rkatkgkqslek"]},
+            {"text": "."}
+          ],
+          "translations": {
+            "en": "Okay, thank you.",
+            "zh-CN": "好的，谢谢您。",
+            "ja": "はい、ありがとうございます。"
+          },
+          "grammar": []
+        }
+      ],
+      "summary": {
+        "text": "도서관에서 민지가 책을 빌리고 반납 날짜를 확인해요.",
+        "translations": {
+          "en": "At the library, Minji borrows a book and checks when it is due.",
+          "zh-CN": "敏智在图书馆借书，并确认归还日期。",
+          "ja": "図書館でミンジが本を借りて、返却日を確認します。"
+        }
+      }
+    }
+  ]
+}

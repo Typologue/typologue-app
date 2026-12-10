@@ -1,0 +1,121 @@
+{
+  "activeLearningLanguage": "ja",
+  "referenceLanguages": [
+    "zh",
+    "en"
+  ],
+  "dailyStudy": {
+    "defaultTarget": {
+      "quantity": 240,
+      "unit": "characters",
+      "preferOverTarget": false
+    },
+    "targetsByLanguage": {
+      "ja": {
+        "quantity": 240,
+        "unit": "characters",
+        "preferOverTarget": false
+      },
+      "en": {
+        "quantity": 100,
+        "unit": "words",
+        "preferOverTarget": false
+      }
+    }
+  },
+  "display": {
+    "appearance": "system",
+    "layoutMode": "responsive_auto",
+    "widescreenBreakpointPx": 768,
+    "showSentenceTranslation": true,
+    "ghostTextOpacity": 0.32,
+    "highlightCurrentWord": true
+  },
+  "typing": {
+    "autoSkipPunctuation": true,
+    "autoHideSoftKeyboardOnHardwareInput": true,
+    "hapticFeedbackOnError": true,
+    "showPaceIndicator": true,
+    "paceUnit": "CPM",
+    "shortcuts": {
+      "retrySentence": "Tab",
+      "speakSentence": "Alt+KeyS",
+      "speakWord": "Alt+KeyW",
+      "toggleTranslation": "Alt+KeyT",
+      "skipWord": "Alt+KeyN"
+    }
+  },
+  "languageProfiles": {
+    "ja": {
+      "display": {
+        "showFurigana": true,
+        "showRomajiOnKana": true
+      },
+      "typing": {
+        "inputMode": "romaji_direct",
+        "lenientRomajiMatching": true
+      }
+    },
+    "en": {
+      "display": {
+        "showIPA": true
+      }
+    }
+  },
+  "translation": {
+    "engine": "auto_platform",
+    "preferredCrossPlatformBackend": "onnx_marian_int8",
+    "androidPreferMlKit": true
+  },
+  "tts": {
+    "engine": "auto_platform",
+    "preferredBackend": "os_native_or_sherpa_onnx",
+    "autoSpeakNewWord": false,
+    "autoSpeakSentenceOnStart": false,
+    "speechRate": 0.9
+  },
+  "articleAnalysis": {
+    "overviewEnabled": true,
+    "grammarEnrichmentEnabled": true,
+    "vocabularyEnrichmentEnabled": true,
+    "inferenceBackend": "local_qwen",
+    "hardwareAcceleration": "auto",
+    "localModelId": "qwen2.5-1.5b-instruct-q4_k_m",
+    "lowMemoryFallbackModelId": "qwen2.5-0.5b-instruct-q4_k_m",
+    "desktopIdleUnloadSeconds": 60,
+    "mobileIdleUnloadSeconds": 30,
+    "localAgentWebLookup": false,
+    "boundaryRecommendation": {
+      "maxCandidates": 6,
+      "contextBytes": 1200,
+      "deadlineMs": 6500
+    }
+  },
+  "remoteProviders": [],
+  "taskModelRouting": {
+    "fallbackToLocal": true,
+    "localAgentWebLookup": false,
+    "routes": {
+      "sentenceTranslation": {
+        "kind": "local",
+        "localMode": "auto_local"
+      },
+      "articleSummary": {
+        "kind": "local",
+        "localMode": "local_llm"
+      },
+      "contextualAnalysis": {
+        "kind": "local",
+        "localMode": "local_llm"
+      },
+      "segmentationTokenization": {
+        "kind": "local",
+        "localMode": "local_rules"
+      },
+      "wordSpelling": {
+        "kind": "local",
+        "localMode": "local_dictionary"
+      }
+    }
+  }
+}

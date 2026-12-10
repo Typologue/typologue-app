@@ -1,0 +1,223 @@
+{
+  "schemaVersion": 1,
+  "id": "typologue-korean-curriculum",
+  "revision": 2,
+  "language": "ko",
+  "scheme": "curriculum",
+  "edition": "Edition 2",
+  "levels": {
+    "foundations": {
+      "en": "Foundations",
+      "zh-CN": "基础"
+    },
+    "reading": {
+      "en": "Reading in context",
+      "zh-CN": "篇章阅读"
+    }
+  },
+  "entries": [
+    {
+      "id": "library",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "At the library",
+        "zh-CN": "图书馆"
+      },
+      "locator": "at-the-library/library",
+      "targets": [
+        {
+          "kind": "sense",
+          "source": "krdict",
+          "entry": "40295:1"
+        }
+      ]
+    },
+    {
+      "id": "where",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "At the library",
+        "zh-CN": "图书馆"
+      },
+      "locator": "at-the-library/where",
+      "targets": [
+        {
+          "kind": "sense",
+          "source": "krdict",
+          "entry": "60319:1"
+        }
+      ]
+    },
+    {
+      "id": "go",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "At the library",
+        "zh-CN": "图书馆"
+      },
+      "locator": "at-the-library/go",
+      "targets": [
+        {
+          "kind": "sense",
+          "source": "krdict",
+          "entry": "27500:1"
+        }
+      ]
+    },
+    {
+      "id": "book",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "At the library",
+        "zh-CN": "图书馆"
+      },
+      "locator": "at-the-library/book",
+      "targets": [
+        {
+          "kind": "sense",
+          "source": "krdict",
+          "entry": "71468:1"
+        }
+      ]
+    },
+    {
+      "id": "study",
+      "level": "reading",
+      "status": "mapped",
+      "unit": {
+        "en": "Reporting events",
+        "zh-CN": "叙述事件"
+      },
+      "locator": "reporting-events/study",
+      "targets": [
+        {
+          "kind": "sense",
+          "source": "krdict",
+          "entry": "23394:1"
+        }
+      ]
+    },
+    {
+      "id": "formal-declarative",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "Formal dialogue",
+        "zh-CN": "正式对话"
+      },
+      "locator": "formal-dialogue/formal-declarative",
+      "targets": [
+        {
+          "kind": "construction",
+          "source": "@typologue-grammar",
+          "entry": "typologue-grammar:ko.formal-declarative"
+        }
+      ]
+    },
+    {
+      "id": "formal-question",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "Formal dialogue",
+        "zh-CN": "正式对话"
+      },
+      "locator": "formal-dialogue/formal-question",
+      "targets": [
+        {
+          "kind": "construction",
+          "source": "@typologue-grammar",
+          "entry": "typologue-grammar:ko.formal-question"
+        }
+      ]
+    },
+    {
+      "id": "formal-copula",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "Formal dialogue",
+        "zh-CN": "正式对话"
+      },
+      "locator": "formal-dialogue/formal-copula",
+      "targets": [
+        {
+          "kind": "construction",
+          "source": "@typologue-grammar",
+          "entry": "typologue-grammar:ko.formal-copula"
+        }
+      ]
+    },
+    {
+      "id": "polite-request",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "Formal dialogue",
+        "zh-CN": "正式对话"
+      },
+      "locator": "formal-dialogue/polite-request",
+      "targets": [
+        {
+          "kind": "construction",
+          "source": "@typologue-grammar",
+          "entry": "typologue-grammar:ko.polite-give"
+        }
+      ]
+    },
+    {
+      "id": "desire-and-negation",
+      "level": "foundations",
+      "status": "mapped",
+      "unit": {
+        "en": "Desire and negation",
+        "zh-CN": "愿望与否定"
+      },
+      "locator": "desire-and-negation/auxiliary-constructions",
+      "targets": [
+        {"kind": "construction", "source": "typologue-korean-expressions", "entry": "typologue-korean-expressions:desire-go-sipda"},
+        {"kind": "construction", "source": "typologue-korean-expressions", "entry": "typologue-korean-expressions:negation-ji-anta"},
+        {"kind": "construction", "source": "typologue-korean-expressions", "entry": "typologue-korean-expressions:inability-ji-motada"},
+        {"kind": "construction", "source": "typologue-korean-expressions", "entry": "typologue-korean-expressions:prohibition-ji-malda"}
+      ]
+    },
+    {
+      "id": "formal-past",
+      "level": "reading",
+      "status": "mapped",
+      "unit": {
+        "en": "Reporting events",
+        "zh-CN": "叙述事件"
+      },
+      "locator": "reporting-events/formal-past",
+      "targets": [
+        {
+          "kind": "construction",
+          "source": "typologue-korean-constructions",
+          "entry": "typologue-korean-constructions:formal-past"
+        }
+      ]
+    },
+    {
+      "id": "formal-intention",
+      "level": "reading",
+      "status": "mapped",
+      "unit": {
+        "en": "Reporting events",
+        "zh-CN": "叙述事件"
+      },
+      "locator": "reporting-events/formal-intention",
+      "targets": [
+        {
+          "kind": "construction",
+          "source": "typologue-korean-constructions",
+          "entry": "typologue-korean-constructions:formal-gesseumnida"
+        }
+      ]
+    }
+  ]
+}

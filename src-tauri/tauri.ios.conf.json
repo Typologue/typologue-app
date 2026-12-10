@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "iOS": {"minimumSystemVersion": "15.0", "frameworks": ["AVFAudio", "GameController", "Network", "Security", "UniformTypeIdentifiers"]}
+  }
+}

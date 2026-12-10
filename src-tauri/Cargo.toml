@@ -1,0 +1,46 @@
+[package]
+name = "typologue"
+version = "0.1.5"
+edition = "2024"
+rust-version = "1.88"
+default-run = "typologue"
+
+[lib]
+name = "typologue"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+default = ["desktop-shell"]
+desktop-shell = ["dep:tauri", "dep:tauri-build", "dep:gtk"]
+daemon-cli = []
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true , features = [] }
+
+[dependencies]
+base64 = "0.22"
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+html5ever = "0.38.0"
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+lindera = { version = "=6.2.0", default-features = false }
+quick-xml = "0.42.0"
+rusqlite = { version = "0.37", features = ["bundled", "hooks"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = { version = "2", optional = true , features = [] }
+unicode-segmentation = "1.13.3"
+url = "2.5.9"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "=0.18.2", optional = true }
+
+[[bin]]
+name = "typologue"
+path = "src/main.rs"
+required-features = ["desktop-shell"]
+
+[[bin]]
+name = "typologue-daemon"
+path = "src/bin/typologue-daemon.rs"
+required-features = ["daemon-cli"]

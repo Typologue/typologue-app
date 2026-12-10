@@ -1,0 +1,14 @@
+{
+  "sourceName": "Skywind ECDICT",
+  "revision": 1,
+  "levels": {
+    "zk": {"en": "Zhongkao", "zh-CN": "\u4e2d\u8003"},
+    "gk": {"en": "Gaokao", "zh-CN": "\u9ad8\u8003"},
+    "cet4": {"en": "CET-4", "zh-CN": "\u82f1\u8bed\u56db\u7ea7"},
+    "cet6": {"en": "CET-6", "zh-CN": "\u82f1\u8bed\u516d\u7ea7"},
+    "ky": {"en": "Postgraduate Entrance Exam", "zh-CN": "\u8003\u7814"},
+    "ielts": {"en": "IELTS", "zh-CN": "\u96c5\u601d"},
+    "toefl": {"en": "TOEFL", "zh-CN": "\u6258\u798f"},
+    "gre": {"en": "GRE", "zh-CN": "GRE"}
+  }
+}

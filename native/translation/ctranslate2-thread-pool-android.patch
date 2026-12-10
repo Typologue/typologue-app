@@ -1,0 +1,16 @@
+--- src/thread_pool.cc
++++ src/thread_pool.cc
+@@ -3,0 +4,4 @@
++#if defined(__ANDROID__)
++#  include <cerrno>
++#  include <sched.h>
++#endif
+@@ -88,0 +93,6 @@
++#if defined(__ANDROID__)
++    if (sched_setaffinity(pthread_gettid_np(thread.native_handle()), sizeof (cpu_set_t), &cpuset) != 0) {
++      throw std::runtime_error("Error calling sched_setaffinity: "
++                               + std::to_string(errno));
++    }
++#else
+@@ -93,0 +104 @@
++#endif

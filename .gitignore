@@ -1,0 +1,16 @@
+node_modules/
+artifacts/
+src-tauri/generated/
+src-tauri/target/
+src-tauri/.stage-*/
+src-tauri/.build.lock
+src-tauri/gen/schemas/
+src-tauri/gen/apple/
+flutter/.dart_tool/
+flutter/build/
+flutter/.flutter-plugins-dependencies
+flutter/assets/i18n/
+flutter/assets/fonts/
+flutter/assets/kanji-components.json
+scripts/__pycache__/
+shared/fonts/NotoSansCJKsc-Regular.otf
