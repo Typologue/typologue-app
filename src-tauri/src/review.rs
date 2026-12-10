@@ -1295,7 +1295,7 @@ impl Application {
             unresolved_scope,
         } = projection;
         let allow_unresolved = unresolved_scope.filter(|_| group.is_none() && level.is_none());
-        let dictionary_db = self.pack.dictionary()?;
+        let dictionary_db = self.pack.dictionary_for(&track.target)?;
         let mut lookup = WordLookup::new(
             &dictionary_db,
             track,

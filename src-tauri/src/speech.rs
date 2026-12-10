@@ -166,7 +166,7 @@ impl Application {
         if language != "ja" {
             return Some(Cow::Borrowed(summary.trim()));
         }
-        let dictionary = self.pack.dictionary().ok()?;
+        let dictionary = self.pack.dictionary_for("ja").ok()?;
         let (_, _, sentences) = articles::text::parse(
             summary,
             language,

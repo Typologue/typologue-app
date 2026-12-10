@@ -67,6 +67,11 @@ pub(crate) fn valid_dataset_url(value: &str) -> bool {
 pub(crate) struct Manifest {
     pub schema_version: u32,
     pub id: String,
+    #[serde(default)]
+    pub pack_kind: Option<String>,
+    #[allow(dead_code)]
+    #[serde(default)]
+    pub language: Option<String>,
     pub revision: u32,
     pub tracks: Vec<Track>,
     sources: BTreeMap<String, Source>,
@@ -316,17 +321,23 @@ impl Grammar {
 }
 
 pub struct Pack {
+    #[allow(dead_code)]
     root: PathBuf,
     manifest: Manifest,
+    loaded_pack_ids: HashSet<String>,
+    lesson_pack_ids: HashMap<String, String>,
+    work_pack_ids: HashMap<String, String>,
     tracks: Vec<Track>,
     lessons: Vec<Lesson>,
     next_lessons: HashMap<String, String>,
     works: Vec<crate::works::Work>,
-    data: HashMap<String, String>,
-    voices: HashSet<String>,
+    dictionaries: Vec<(Option<String>, PathBuf)>,
+    translation_dbs: Vec<PathBuf>,
+    voices: HashMap<String, PathBuf>,
     japanese_morphology: Option<lindera::segmenter::Segmenter>,
     japanese_romaji: Option<crate::romaji::Table>,
     harness: crate::local_agent::HarnessBundle,
+    has_custom_harness: bool,
     grammar_catalogs: Vec<published::Catalog>,
     levels: levels::Index,
     word_groups: Mutex<HashMap<String, Vec<crate::review::WordGroup>>>,
@@ -433,6 +444,8 @@ impl Pack {
         let manifest = Manifest {
             schema_version: 1,
             id: "typologue-empty".into(),
+            pack_kind: None,
+            language: None,
             revision: 1,
             tracks: tracks.clone(),
             sources,
@@ -442,15 +455,20 @@ impl Pack {
         Ok(Self {
             root,
             manifest,
+            loaded_pack_ids: HashSet::new(),
+            lesson_pack_ids: HashMap::new(),
+            work_pack_ids: HashMap::new(),
             tracks,
             lessons: Vec::new(),
             next_lessons: HashMap::new(),
             works: Vec::new(),
-            data: HashMap::new(),
-            voices: HashSet::new(),
+            dictionaries: Vec::new(),
+            translation_dbs: Vec::new(),
+            voices: HashMap::new(),
             japanese_morphology: None,
             japanese_romaji: Some(crate::romaji::Table::builtin_default()),
             harness: crate::local_agent::HarnessBundle::builtin_default(),
+            has_custom_harness: false,
             grammar_catalogs: Vec::new(),
             levels: levels::Index::default(),
             word_groups: Mutex::default(),
@@ -461,8 +479,127 @@ impl Pack {
         if root.join("manifest.json").is_file() {
             Self::open(root)
         } else {
-            Self::empty(root.to_path_buf())
+            let discovered = Self::discover_all_in(root);
+            if discovered.is_empty() {
+                Self::empty(root.to_path_buf())
+            } else {
+                Self::open_many(&discovered)
+            }
         }
+    }
+
+    /// Recursively discover all unpacked packs containing `manifest.json` under `root`.
+    pub fn discover_all_in(root: &Path) -> Vec<PathBuf> {
+        if !root.is_dir() {
+            return Vec::new();
+        }
+        if root.join("manifest.json").is_file() {
+            return vec![root.to_path_buf()];
+        }
+        let mut queue = std::collections::VecDeque::from([(root.to_path_buf(), 0usize)]);
+        let mut matches = Vec::new();
+        while let Some((dir, depth)) = queue.pop_front() {
+            if depth >= 6 {
+                continue;
+            }
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if name.starts_with('.') || name == "node_modules" || name == "target" {
+                    continue;
+                }
+                if !path.is_dir() {
+                    continue;
+                }
+                if path.join("manifest.json").is_file() {
+                    matches.push(path);
+                } else {
+                    queue.push_back((path, depth + 1));
+                }
+            }
+        }
+        matches.sort();
+        matches
+    }
+
+    /// Open and layer multiple installed packs simultaneously (for example, per-language
+    /// Language Packs and optional Corpus Packs across multiple languages).
+    pub fn open_many(roots: &[PathBuf]) -> Result<Self> {
+        if roots.is_empty() {
+            return Self::empty(PathBuf::from("packless"));
+        }
+        if roots.len() == 1 {
+            return Self::open(&roots[0]);
+        }
+        let mut loaded = Vec::with_capacity(roots.len());
+        for root in roots {
+            loaded.push(Self::open(root)?);
+        }
+        let mut combined = Self::empty(roots[0].clone())?;
+        combined.tracks.clear();
+        let mut seen_tracks = HashSet::new();
+        let mut seen_lessons = HashSet::new();
+        let mut seen_grammar_sources = HashSet::new();
+        let mut max_revision = 1u32;
+        for pack in loaded {
+            max_revision = max_revision.max(pack.manifest.revision);
+            combined.loaded_pack_ids.insert(pack.manifest.id.clone());
+            for track in pack.tracks {
+                if seen_tracks.insert(track.id.clone()) {
+                    combined.tracks.push(track);
+                }
+            }
+            for (source_id, source) in pack.manifest.sources {
+                combined.manifest.sources.entry(source_id).or_insert(source);
+            }
+            for lesson in pack.lessons {
+                if !seen_lessons.insert(lesson.id.clone()) {
+                    return Err(Failure::pack(format!(
+                        "duplicate lesson {} across active packs",
+                        lesson.id
+                    )));
+                }
+                combined
+                    .lesson_pack_ids
+                    .insert(lesson.id.clone(), pack.manifest.id.clone());
+                combined.lessons.push(lesson);
+            }
+            combined.next_lessons.extend(pack.next_lessons);
+            for work in pack.works {
+                combined
+                    .work_pack_ids
+                    .insert(work.lesson.id.clone(), pack.manifest.id.clone());
+                combined.works.push(work);
+            }
+            combined.dictionaries.extend(pack.dictionaries);
+            combined.translation_dbs.extend(pack.translation_dbs);
+            combined.voices.extend(pack.voices);
+            if combined.japanese_morphology.is_none() && pack.japanese_morphology.is_some() {
+                combined.japanese_morphology = pack.japanese_morphology;
+            }
+            if pack.japanese_romaji.is_some() {
+                combined.japanese_romaji = pack.japanese_romaji;
+            }
+            if !combined.has_custom_harness && pack.has_custom_harness {
+                combined.harness = pack.harness;
+                combined.has_custom_harness = true;
+            }
+            for catalog in pack.grammar_catalogs {
+                if seen_grammar_sources.insert(catalog.source().to_owned()) {
+                    combined.grammar_catalogs.push(catalog);
+                }
+            }
+            combined.levels.merge(pack.levels);
+        }
+        ensure_default_tracks(&mut combined.tracks);
+        combined.manifest.id = "typologue-packs".into();
+        combined.manifest.revision = max_revision;
+        Ok(combined)
     }
 
     /// Recursively discover an unpacked language pack containing `manifest.json`
@@ -546,7 +683,7 @@ impl Pack {
             }
         }
         let mut data = HashMap::new();
-        let mut voices = HashSet::new();
+        let mut voices = HashMap::new();
         let mut paths = HashSet::new();
         let mut grammar_catalogs = Vec::new();
         let mut grammar_sources = HashSet::new();
@@ -586,7 +723,7 @@ impl Pack {
                     {
                         return Err(Failure::pack("voice provenance is missing"));
                     }
-                    voices.insert(item.path.clone());
+                    voices.insert(item.path.clone(), path);
                 }
                 "notice" | "morphology" => {}
                 "grammar" => {
@@ -643,39 +780,74 @@ impl Pack {
                 _ => return Err(Failure::pack("unsupported payload kind")),
             }
         }
-        let curriculum = data
+        let lessons: Vec<Lesson> = data
             .get("curriculum")
-            .ok_or_else(|| Failure::pack("missing curriculum"))?;
-        if !data.contains_key("dictionary") {
-            return Err(Failure::pack("missing dictionary"));
-        }
-        let lessons: Vec<Lesson> = read_json(&root.join(curriculum))?;
-        let works = data
+            .map(|path| read_json(&root.join(path)))
+            .transpose()?
+            .unwrap_or_default();
+        let works: Vec<crate::works::Work> = data
             .get("works")
             .map(|path| read_json(&root.join(path)))
             .transpose()?
             .unwrap_or_default();
+        let dictionaries = data
+            .get("dictionary")
+            .map(|path| vec![(manifest.language.clone(), root.join(path))])
+            .unwrap_or_default();
+        let translation_dbs = data
+            .get("translations")
+            .map(|path| vec![root.join(path)])
+            .unwrap_or_default();
         let japanese_morphology = morphology::load(&root, &manifest)?;
+        let has_payload = !dictionaries.is_empty()
+            || !translation_dbs.is_empty()
+            || !lessons.is_empty()
+            || !works.is_empty()
+            || !grammar_catalogs.is_empty()
+            || japanese_morphology.is_some()
+            || japanese_romaji.is_some()
+            || harness.is_some();
+        if !has_payload {
+            return Err(Failure::pack("pack contains no usable payloads"));
+        }
         let next_lessons = lesson_successors(&lessons, &manifest.lesson_sequences)?;
+        let pack_id = manifest.id.clone();
+        let loaded_pack_ids = HashSet::from([pack_id.clone()]);
+        let lesson_pack_ids = lessons
+            .iter()
+            .map(|lesson| (lesson.id.clone(), pack_id.clone()))
+            .collect();
+        let work_pack_ids = works
+            .iter()
+            .map(|work: &crate::works::Work| (work.lesson.id.clone(), pack_id.clone()))
+            .collect();
+        let has_custom_harness = harness.is_some();
         let mut pack = Self {
             root,
             tracks: manifest.tracks.clone(),
             manifest,
+            loaded_pack_ids,
+            lesson_pack_ids,
+            work_pack_ids,
             lessons,
             next_lessons,
             works,
-            data,
+            dictionaries,
+            translation_dbs,
             voices,
             japanese_morphology,
             japanese_romaji,
             harness: harness.unwrap_or_else(crate::local_agent::HarnessBundle::builtin_default),
+            has_custom_harness,
             grammar_catalogs,
             levels,
             word_groups: Mutex::default(),
         };
-        let dictionary = pack.dictionary()?;
-        pack.levels
-            .load_dictionary_exams(&dictionary, &pack.manifest.sources)?;
+        if pack.has_dictionary() {
+            let dictionary = pack.dictionary()?;
+            pack.levels
+                .load_dictionary_exams(&dictionary, &pack.manifest.sources)?;
+        }
         pack.validate_curriculum()?;
         if pack
             .manifest
@@ -688,19 +860,7 @@ impl Pack {
         {
             return Err(Failure::pack("reserved built-in grammar source identity"));
         }
-        for reference in ["zh-CN", "en", "ja"] {
-            if !pack
-                .tracks
-                .iter()
-                .any(|track| track.target == "ko" && track.reference == reference)
-            {
-                pack.tracks.push(Track {
-                    id: format!("ko-{reference}"),
-                    target: "ko".into(),
-                    reference: reference.into(),
-                });
-            }
-        }
+        ensure_default_tracks(&mut pack.tracks);
         Ok(pack)
     }
 
@@ -722,23 +882,25 @@ impl Pack {
 
     fn validate_curriculum(&mut self) -> Result<()> {
         let mut tracks = HashSet::new();
+        let has_lessons = !self.lessons.is_empty();
         for track in &self.manifest.tracks {
             if !matches!(
                 (track.target.as_str(), track.reference.as_str()),
                 ("ja", "zh-CN" | "en") | ("en", "zh-CN") | ("ko", "zh-CN" | "en" | "ja")
             ) || track.id != format!("{}-{}", track.target, track.reference)
                 || !tracks.insert(&track.id)
-                || !self
-                    .lessons
-                    .iter()
-                    .any(|lesson| lesson.target == track.target)
+                || (has_lessons
+                    && !self
+                        .lessons
+                        .iter()
+                        .any(|lesson| lesson.target == track.target))
             {
                 return Err(Failure::pack("invalid or duplicate study track"));
             }
         }
         let mut ids = HashSet::new();
-        if tracks.is_empty() || self.lessons.is_empty() {
-            return Err(Failure::pack("pack must contain study tracks and lessons"));
+        if tracks.is_empty() {
+            return Err(Failure::pack("pack must declare at least one study track"));
         }
         for lesson in &self.lessons {
             let references: Vec<_> = self
@@ -767,7 +929,7 @@ impl Pack {
                         && ["passage", "summary"].iter().any(|part| {
                             !self
                                 .voices
-                                .contains(&format!("voice/{}/{part}.wav", lesson.id))
+                                .contains_key(&format!("voice/{}/{part}.wav", lesson.id))
                         }))
             {
                 return Err(Failure::pack(format!("invalid overview in {}", lesson.id)));
@@ -778,7 +940,10 @@ impl Pack {
                     || references
                         .iter()
                         .any(|lang| !sentence.translations.contains_key(*lang))
-                    || requires_voice && !self.voices.contains(&voice_path(&lesson.id, index, None))
+                    || requires_voice
+                        && !self
+                            .voices
+                            .contains_key(&voice_path(&lesson.id, index, None))
                 {
                     return Err(Failure::pack(format!("invalid sentence in {}", lesson.id)));
                 }
@@ -798,7 +963,7 @@ impl Pack {
                         && !unit.text.trim().is_empty()
                         && !self
                             .voices
-                            .contains(&voice_path(&lesson.id, index, Some(position)))
+                            .contains_key(&voice_path(&lesson.id, index, Some(position)))
                     {
                         return Err(Failure::pack(format!(
                             "missing unit voice in {}",
@@ -896,15 +1061,40 @@ impl Pack {
         (&self.manifest.id, self.manifest.revision)
     }
 
+    pub fn contains_pack_id(&self, id: &str) -> bool {
+        id == self.manifest.id || self.loaded_pack_ids.contains(id)
+    }
+
+    pub fn has_dictionary(&self) -> bool {
+        !self.dictionaries.is_empty()
+    }
+
     pub(crate) fn japanese_morphology(&self) -> Option<&lindera::segmenter::Segmenter> {
         self.japanese_morphology.as_ref()
     }
 
     pub fn dictionary(&self) -> Result<Connection> {
-        if self.data.contains_key("dictionary") {
-            self.database("dictionary")
-        } else {
-            empty_dictionary()
+        let paths: Vec<&PathBuf> = self.dictionaries.iter().map(|(_, path)| path).collect();
+        match paths.as_slice() {
+            [] => empty_dictionary(),
+            [single] => Connection::open_with_flags(single, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(Failure::pack),
+            multiple => open_merged_dictionaries(multiple),
+        }
+    }
+
+    pub fn dictionary_for(&self, target: &str) -> Result<Connection> {
+        let paths: Vec<&PathBuf> = self
+            .dictionaries
+            .iter()
+            .filter(|(lang, _)| lang.as_deref().is_none_or(|l| l == target))
+            .map(|(_, path)| path)
+            .collect();
+        match paths.as_slice() {
+            [] => empty_dictionary(),
+            [single] => Connection::open_with_flags(single, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(Failure::pack),
+            multiple => open_merged_dictionaries(multiple),
         }
     }
 
@@ -913,22 +1103,27 @@ impl Pack {
         if let Some(groups) = cached.get(&track.id) {
             return Ok(groups.clone());
         }
-        let groups = crate::review::available_word_groups(&self.dictionary()?, track)?;
+        let groups =
+            crate::review::available_word_groups(&self.dictionary_for(&track.target)?, track)?;
         cached.insert(track.id.clone(), groups.clone());
         Ok(groups)
     }
 
     pub fn has_translations(&self) -> bool {
-        self.data.contains_key("translations")
+        !self.translation_dbs.is_empty()
     }
 
     pub fn database(&self, kind: &str) -> Result<Connection> {
-        let path = self
-            .data
-            .get(kind)
-            .ok_or_else(|| Failure::pack(format!("missing {kind} payload")))?;
-        Connection::open_with_flags(self.root.join(path), OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .map_err(Failure::pack)
+        match kind {
+            "dictionary" => self.dictionary(),
+            "translations" => match self.translation_dbs.as_slice() {
+                [] => Err(Failure::pack("missing translations payload")),
+                [single] => Connection::open_with_flags(single, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .map_err(Failure::pack),
+                multiple => open_merged_translations(multiple),
+            },
+            _ => Err(Failure::pack(format!("missing {kind} payload"))),
+        }
     }
 
     pub fn voice(&self, lesson: &str, sentence: usize, unit: Option<usize>) -> Result<Vec<u8>> {
@@ -937,18 +1132,19 @@ impl Pack {
 
     pub(crate) fn has_voice(&self, lesson: &str, sentence: usize, unit: Option<usize>) -> bool {
         let path = voice_path(lesson, sentence, unit);
-        self.voices.contains(&path) && self.root.join(path).is_file()
+        self.voices.get(&path).is_some_and(|full| full.is_file())
     }
 
     pub fn has_lesson_voice(&self, lesson: &str) -> bool {
-        self.voices.contains(&voice_path(lesson, 0, None))
+        self.voices.contains_key(&voice_path(lesson, 0, None))
     }
 
     pub(crate) fn overview_voice(&self, lesson: &str, part: &str) -> Result<OverviewVoice> {
         if part == "passage" {
             let original = format!("voice/{lesson}/passage.mp3");
-            let path = self.root.join(&original);
-            if self.voices.contains(&original) && path.is_file() {
+            if let Some(path) = self.voices.get(&original)
+                && path.is_file()
+            {
                 let mut bytes = Vec::new();
                 File::open(path)
                     .map_err(Failure::pack)?
@@ -971,15 +1167,281 @@ impl Pack {
 
     pub(crate) fn has_overview_voice(&self, lesson: &str, part: &str) -> bool {
         let path = format!("voice/{lesson}/{part}.wav");
-        self.voices.contains(&path) && self.root.join(path).is_file()
+        self.voices.get(&path).is_some_and(|full| full.is_file())
     }
 
     fn read_voice(&self, path: String) -> Result<Vec<u8>> {
-        if !self.voices.contains(&path) {
+        let Some(full) = self.voices.get(&path) else {
             return Err(Failure::missing("voice clip"));
-        }
-        fs::read(self.root.join(path)).map_err(Failure::pack)
+        };
+        fs::read(full).map_err(Failure::pack)
     }
+}
+
+fn ensure_default_tracks(tracks: &mut Vec<Track>) {
+    for (id, target, reference) in [
+        ("ja-zh-CN", "ja", "zh-CN"),
+        ("ja-en", "ja", "en"),
+        ("en-zh-CN", "en", "zh-CN"),
+        ("ko-zh-CN", "ko", "zh-CN"),
+        ("ko-en", "ko", "en"),
+        ("ko-ja", "ko", "ja"),
+    ] {
+        if !tracks.iter().any(|track| track.id == id) {
+            tracks.push(Track {
+                id: id.into(),
+                target: target.into(),
+                reference: reference.into(),
+            });
+        }
+    }
+}
+
+fn sqlite_readonly_uri(path: &Path) -> Result<String> {
+    let url = url::Url::from_file_path(path)
+        .map_err(|()| Failure::pack("invalid SQLite path for multi-pack attach"))?;
+    Ok(format!("{url}?mode=ro"))
+}
+
+fn attached_has_table(conn: &Connection, schema: &str, table: &str) -> Result<bool> {
+    let sql = format!("SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?1");
+    conn.query_row(&sql, [table], |_| Ok(()))
+        .map(|()| true)
+        .or_else(|err| match err {
+            rusqlite::Error::QueryReturnedNoRows => Ok(false),
+            other => Err(Failure::pack(other)),
+        })
+}
+
+fn open_merged_dictionaries(paths: &[&PathBuf]) -> Result<Connection> {
+    let conn = Connection::open_with_flags(
+        ":memory:",
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_URI,
+    )
+    .map_err(Failure::pack)?;
+    let mut schemas = Vec::with_capacity(paths.len());
+    let mut max_version = 0u32;
+    for (index, path) in paths.iter().enumerate() {
+        let schema = format!("d{index}");
+        let uri = sqlite_readonly_uri(path)?;
+        conn.execute(&format!("ATTACH DATABASE ?1 AS {schema}"), [&uri])
+            .map_err(Failure::pack)?;
+        let version: u32 = conn
+            .pragma_query_value(Some(schema.as_str()), "user_version", |row| row.get(0))
+            .map_err(Failure::pack)?;
+        max_version = max_version.max(version);
+        schemas.push((schema, (index as i64 + 1) * 1_000_000));
+    }
+    let build_view = |name: &str,
+                      table: &str,
+                      empty_select: &str,
+                      union_op: &str,
+                      select_for: &dyn Fn(&str, i64) -> String|
+     -> Result<()> {
+        let mut parts = Vec::new();
+        for (schema, offset) in &schemas {
+            if attached_has_table(&conn, schema, table)? {
+                parts.push(select_for(schema, *offset));
+            }
+        }
+        let body = if parts.is_empty() {
+            empty_select.to_owned()
+        } else {
+            parts.join(union_op)
+        };
+        conn.execute_batch(&format!("CREATE TEMP VIEW {name} AS {body};"))
+            .map_err(Failure::pack)
+    };
+
+    build_view(
+        "senses",
+        "senses",
+        "SELECT '' AS target, '' AS reference, '' AS search, '' AS headword, '' AS reading, '' AS gloss, '' AS source, '' AS entry, 0 AS rank WHERE 0",
+        " UNION ALL ",
+        &|s, _| {
+            format!(
+                "SELECT target, reference, search, headword, reading, gloss, source, entry, rank FROM {s}.senses"
+            )
+        },
+    )?;
+    build_view(
+        "classification_editions",
+        "classification_editions",
+        "SELECT '' AS source, '' AS edition WHERE 0",
+        " UNION ",
+        &|s, _| format!("SELECT source, edition FROM {s}.classification_editions"),
+    )?;
+    conn.execute_batch(
+        "CREATE TEMP TABLE classification_groups (id INTEGER PRIMARY KEY, tags TEXT, publisher_tags TEXT);",
+    )
+    .map_err(Failure::pack)?;
+    for (schema, offset) in &schemas {
+        if attached_has_table(&conn, schema, "classification_groups")? {
+            conn.execute_batch(&format!(
+                "INSERT INTO temp.classification_groups (id, tags, publisher_tags) \
+                 SELECT id + {offset}, tags, publisher_tags FROM {schema}.classification_groups;"
+            ))
+            .map_err(Failure::pack)?;
+        }
+    }
+    build_view(
+        "sense_classifications",
+        "sense_classifications",
+        "SELECT '' AS source, '' AS entry, 0 AS group_id WHERE 0",
+        " UNION ALL ",
+        &|s, offset| {
+            format!(
+                "SELECT source, entry, group_id + {offset} AS group_id FROM {s}.sense_classifications"
+            )
+        },
+    )?;
+    build_view(
+        "track_classifications",
+        "track_classifications",
+        "SELECT '' AS target, '' AS reference, 0 AS group_id WHERE 0",
+        " UNION ALL ",
+        &|s, offset| {
+            format!(
+                "SELECT target, reference, group_id + {offset} AS group_id FROM {s}.track_classifications"
+            )
+        },
+    )?;
+    build_view(
+        "ecdict_exam_tags",
+        "ecdict_exam_tags",
+        "SELECT '' AS headword, '' AS tags WHERE 0",
+        " UNION ALL ",
+        &|s, _| format!("SELECT headword, tags FROM {s}.ecdict_exam_tags"),
+    )?;
+    build_view(
+        "jlpt_exam_terms",
+        "jlpt_exam_terms",
+        "SELECT '' AS entry, '' AS headword, '' AS reading, '' AS level, '' AS source_entry WHERE 0",
+        " UNION ALL ",
+        &|s, _| {
+            format!("SELECT entry, headword, reading, level, source_entry FROM {s}.jlpt_exam_terms")
+        },
+    )?;
+    build_view(
+        "cmudict_pronunciations",
+        "cmudict_pronunciations",
+        "SELECT '' AS headword, 0 AS line, '' AS source_entry, '' AS phones WHERE 0",
+        " UNION ALL ",
+        &|s, _| {
+            format!("SELECT headword, line, source_entry, phones FROM {s}.cmudict_pronunciations")
+        },
+    )?;
+    build_view(
+        "japanese_sense_readings",
+        "japanese_sense_readings",
+        "SELECT '' AS source, '' AS entry, '' AS headword, '' AS alternates WHERE 0",
+        " UNION ALL ",
+        &|s, _| {
+            format!("SELECT source, entry, headword, alternates FROM {s}.japanese_sense_readings")
+        },
+    )?;
+    build_view(
+        "kanjidic_characters",
+        "kanjidic_characters",
+        "SELECT '' AS character, '' AS data WHERE 0",
+        " UNION ALL ",
+        &|s, _| format!("SELECT character, data FROM {s}.kanjidic_characters"),
+    )?;
+    build_view(
+        "lexical_form_sets",
+        "lexical_form_sets",
+        "SELECT 0 AS id, '' AS forms WHERE 0",
+        " UNION ALL ",
+        &|s, offset| format!("SELECT id + {offset} AS id, forms FROM {s}.lexical_form_sets"),
+    )?;
+    build_view(
+        "lexical_forms",
+        "lexical_forms",
+        "SELECT '' AS source, '' AS entry, 0 AS form_set WHERE 0",
+        " UNION ALL ",
+        &|s, offset| {
+            format!("SELECT source, entry, form_set + {offset} AS form_set FROM {s}.lexical_forms")
+        },
+    )?;
+    build_view(
+        "krdict_relations",
+        "krdict_relations",
+        "SELECT '' AS entry, 0 AS ordinal, '' AS kind, '' AS target_entry WHERE 0",
+        " UNION ALL ",
+        &|s, _| format!("SELECT entry, ordinal, kind, target_entry FROM {s}.krdict_relations"),
+    )?;
+    build_view(
+        "lexical_sense_relations",
+        "lexical_sense_relations",
+        "SELECT '' AS source, '' AS entry, '' AS kind, 0 AS ordinal, '' AS target_entry, '' AS surface, '' AS search, NULL AS reading WHERE 0",
+        " UNION ALL ",
+        &|s, _| {
+            format!(
+                "SELECT source, entry, kind, ordinal, target_entry, surface, search, reading FROM {s}.lexical_sense_relations"
+            )
+        },
+    )?;
+    build_view(
+        "wordnet_synset_members",
+        "wordnet_synset_members",
+        "SELECT '' AS synset, 0 AS ordinal, '' AS entry, '' AS surface WHERE 0",
+        " UNION ALL ",
+        &|s, _| format!("SELECT synset, ordinal, entry, surface FROM {s}.wordnet_synset_members"),
+    )?;
+    build_view(
+        "wordnet_pointers",
+        "wordnet_pointers",
+        "SELECT '' AS entry, '' AS kind, 0 AS ordinal, '' AS target_entry, '' AS locator WHERE 0",
+        " UNION ALL ",
+        &|s, _| {
+            format!("SELECT entry, kind, ordinal, target_entry, locator FROM {s}.wordnet_pointers")
+        },
+    )?;
+    build_view(
+        "wordnet_aliases",
+        "wordnet_aliases",
+        "SELECT '' AS surface, '' AS lemma, '' AS part WHERE 0",
+        " UNION ALL ",
+        &|s, _| format!("SELECT surface, lemma, part FROM {s}.wordnet_aliases"),
+    )?;
+    conn.pragma_update(None, "user_version", max_version)
+        .map_err(Failure::pack)?;
+    Ok(conn)
+}
+
+fn open_merged_translations(paths: &[PathBuf]) -> Result<Connection> {
+    let conn = Connection::open_with_flags(
+        ":memory:",
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_URI,
+    )
+    .map_err(Failure::pack)?;
+    let mut sentence_parts = Vec::with_capacity(paths.len());
+    let mut link_parts = Vec::with_capacity(paths.len());
+    for (index, path) in paths.iter().enumerate() {
+        let schema = format!("t{index}");
+        let uri = sqlite_readonly_uri(path)?;
+        conn.execute(&format!("ATTACH DATABASE ?1 AS {schema}"), [&uri])
+            .map_err(Failure::pack)?;
+        sentence_parts.push(format!(
+            "SELECT id, language, text, contributor FROM {schema}.sentences"
+        ));
+        link_parts.push(format!(
+            "SELECT target_id, reference_id FROM {schema}.links"
+        ));
+    }
+    conn.execute_batch(&format!(
+        "CREATE TEMP VIEW sentences AS {}; CREATE TEMP VIEW links AS {};",
+        sentence_parts.join(" UNION "),
+        link_parts.join(" UNION ")
+    ))
+    .map_err(Failure::pack)?;
+    conn.pragma_update(None, "user_version", 1u32)
+        .map_err(Failure::pack)?;
+    Ok(conn)
 }
 
 pub(crate) fn valid_sentence(sentence: &Sentence, target: &str) -> bool {

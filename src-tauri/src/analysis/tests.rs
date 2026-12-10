@@ -1055,7 +1055,7 @@ fn boundary_recommendation_validates_shortlist_and_current_progress() {
 #[test]
 fn sentence_translation_prefers_study_and_reuses_work_coordinates() {
     let workspace = Workspace::create();
-    let Some(pack) = crate::optional_starter_pack() else {
+    let Some(pack) = crate::optional_single_corpus_pack() else {
         return;
     };
     let (prompts, calls) = channel();
@@ -1407,7 +1407,7 @@ fn sentence_translation_reopens_a_cached_fallback_and_prefers_a_ready_dedicated_
 #[test]
 fn portion_translation_windows_cancel_their_jobs_and_leave_other_views_waiting() {
     let workspace = Workspace::create();
-    let Some(pack) = crate::optional_starter_pack() else {
+    let Some(pack) = crate::optional_single_corpus_pack() else {
         return;
     };
     let (prompts, calls) = channel();
@@ -1688,8 +1688,8 @@ fn explicit_rebuild_prepares_only_the_selected_sentences_and_keeps_committed_res
     let source = json!({"trackId": track, "workId": article, "revision": 1});
     let preview = invoke(&app, "workPreview", source.clone());
     let mut range = source;
-    range["start"] = json!(1);
-    range["end"] = json!(3);
+    range["start"] = json!(3);
+    range["end"] = json!(5);
     let selection = invoke(&app, "beginWorkPortion", range);
     let request = json!({"selection": selection, "references": ["en"], "includeSentences": true});
     let start = || invoke(&app, "requestAnalysisRebuild", request.clone());
@@ -1730,17 +1730,17 @@ fn explicit_rebuild_prepares_only_the_selected_sentences_and_keeps_committed_res
     assert!(prompt.contains(super::SUMMARY_JAPANESE));
     assert!(!prompt.contains(sentence(0)));
     answer(
-        json!({"text": "\u{540d}\u{524d}\u{306f}\u{307e}\u{3060}\u{306a}\u{3044}\u{3002}", "evidence": [1, 2]}),
+        json!({"text": "\u{543e}\u{8f29}\u{306f}\u{59cb}\u{3081}\u{3066}\u{4eba}\u{9593}\u{3092}\u{898b}\u{305f}\u{3002}", "evidence": [1, 2]}),
     );
     assert!(next_prompt(task).1.contains(super::TRANSLATION_ENGLISH));
-    answer(json!({"text": "I have no name yet."}));
-    assert!(next_prompt(task).1.contains(sentence(1)));
-    answer(json!({"text": "I have no name yet."}));
+    answer(json!({"text": "I saw a human being for the first time."}));
+    assert!(next_prompt(task).1.contains(sentence(3)));
+    answer(json!({"text": "I only remember crying in a dim, damp place."}));
     let (_, prompt) = next_prompt(task);
-    assert!(prompt.contains("\"candidates\"") && prompt.contains(sentence(1)));
+    assert!(prompt.contains("\"candidates\"") && prompt.contains(sentence(3)));
     answer(json!({"cards": []}));
     let (status, prompt) = next_prompt(task);
-    assert!(prompt.contains(sentence(2)));
+    assert!(prompt.contains(sentence(4)));
     assert_eq!(
         status["sentenceProgress"],
         json!({"prepared": 1, "processed": 1, "total": 2})
@@ -1755,7 +1755,7 @@ fn explicit_rebuild_prepares_only_the_selected_sentences_and_keeps_committed_res
     let second = start();
     let task = &second["taskId"];
     assert_eq!(next_prompt(task).1, prompt);
-    answer(json!({"text": "Where I was born is a mystery."}));
+    answer(json!({"text": "Here I saw a human being for the first time."}));
     assert!(next_prompt(task).1.contains("\"candidates\""));
     answer(json!({"cards": [{"id": 999, "span": [0, 1]}]}));
     let complete = finish(task);
@@ -1783,8 +1783,14 @@ fn explicit_rebuild_prepares_only_the_selected_sentences_and_keeps_committed_res
             "source": {"kind": "study", "selection": selection}, "reference": "en", "indexes": [0, 1]
         }),
     );
-    assert_eq!(sentences[0]["text"], "I have no name yet.");
-    assert_eq!(sentences[1]["text"], "Where I was born is a mystery.");
+    assert_eq!(
+        sentences[0]["text"],
+        "I only remember crying in a dim, damp place."
+    );
+    assert_eq!(
+        sentences[1]["text"],
+        "Here I saw a human being for the first time."
+    );
     let cards = invoke(
         &app,
         "contextualSentenceCards",

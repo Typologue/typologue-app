@@ -54,7 +54,7 @@ impl Application {
         let Some(source) = self.pack.sources().get(SOURCE) else {
             return Ok(CharacterLookup::default());
         };
-        let db = self.pack.dictionary()?;
+        let db = self.pack.dictionary_for("ja")?;
         let version: u32 = db
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(Failure::pack)?;

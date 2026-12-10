@@ -38,6 +38,7 @@ const MAX_ARCHIVE: u64 = 8 * 1024 * 1024 * 1024;
 const MAX_MANIFEST: u64 = 2 * 1024 * 1024;
 const DIRECTORY: &str = "installed-packs";
 const ACTIVE: &str = "active-pack";
+const ACTIVE_SET: &str = "active-packs";
 pub(crate) const MOBILE_COPY_ARCHIVE: &str = "typologue-resource-import.archive";
 pub(crate) const LEGACY_MOBILE_COPY_ARCHIVE: &str = "typologue-resource-import.typopack";
 
@@ -850,15 +851,17 @@ impl Drop for Staging {
 
 fn validate(root: &Path) -> Result<()> {
     let pack = Pack::open(root)?;
-    let db = pack.dictionary()?;
-    db.execute_batch("PRAGMA trusted_schema = OFF;")
-        .map_err(Failure::pack)?;
-    crate::review::prepare_lookup(&db)?;
-    let integrity: String = db
-        .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
-        .map_err(Failure::pack)?;
-    if integrity != "ok" {
-        return Err(Failure::pack("the pack dictionary is corrupt"));
+    if pack.has_dictionary() {
+        let db = pack.dictionary()?;
+        db.execute_batch("PRAGMA trusted_schema = OFF;")
+            .map_err(Failure::pack)?;
+        crate::review::prepare_lookup(&db)?;
+        let integrity: String = db
+            .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+            .map_err(Failure::pack)?;
+        if integrity != "ok" {
+            return Err(Failure::pack("the pack dictionary is corrupt"));
+        }
     }
     Ok(())
 }
@@ -868,13 +871,8 @@ pub fn active(root: &Path) -> Result<Option<PathBuf>> {
     Ok(active_key(root)?.map(|key| root.join(DIRECTORY).join(key)))
 }
 
-fn active_key(root: &Path) -> Result<Option<String>> {
-    let value = match fs::read_to_string(root.join(ACTIVE)) {
-        Ok(value) => value,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(Failure::storage(error)),
-    };
-    let key = value.trim();
+fn parse_active_key(raw: &str) -> Result<String> {
+    let key = raw.trim();
     let Some((id, revision)) = key.split_once('@') else {
         return Err(Failure::pack("invalid active pack marker"));
     };
@@ -885,11 +883,65 @@ fn active_key(root: &Path) -> Result<Option<String>> {
     {
         return Err(Failure::pack("invalid active pack marker"));
     }
-    Ok(Some(key.to_owned()))
+    Ok(key.to_owned())
+}
+
+fn active_keys(root: &Path) -> Result<Vec<String>> {
+    match fs::read_to_string(root.join(ACTIVE_SET)) {
+        Ok(value) => {
+            let mut keys = Vec::new();
+            for line in value.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let parsed = parse_active_key(trimmed)?;
+                if !keys.contains(&parsed) {
+                    keys.push(parsed);
+                }
+            }
+            return Ok(keys);
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(Failure::storage(error)),
+    }
+    match fs::read_to_string(root.join(ACTIVE)) {
+        Ok(value) => Ok(vec![parse_active_key(&value)?]),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(Failure::storage(error)),
+    }
+}
+
+#[cfg(test)]
+fn active_key(root: &Path) -> Result<Option<String>> {
+    Ok(active_keys(root)?.into_iter().next())
 }
 
 fn set_active(root: &Path, key: &str) -> Result<()> {
-    write_marker(root, ACTIVE, key)
+    let parsed = parse_active_key(key)?;
+    let (pack_id, _) = parsed.split_once('@').expect("validated key");
+    let mut keys = active_keys(root).unwrap_or_default();
+    keys.retain(|existing| existing.split_once('@').map(|(id, _)| id) != Some(pack_id));
+    keys.push(parsed);
+    keys.sort();
+    write_marker(root, ACTIVE_SET, &keys.join("\n"))?;
+    if let Err(error) = fs::remove_file(root.join(ACTIVE))
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(Failure::storage(error));
+    }
+    Ok(())
+}
+
+fn clear_active(root: &Path) -> Result<()> {
+    for name in [ACTIVE_SET, ACTIVE] {
+        if let Err(error) = fs::remove_file(root.join(name))
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(Failure::storage(error));
+        }
+    }
+    Ok(())
 }
 
 fn write_marker(root: &Path, name: &str, key: &str) -> Result<()> {
@@ -935,6 +987,7 @@ fn valid_id(value: &str) -> bool {
 pub struct InstalledPaths {
     pub key: String,
     pub pack_id: String,
+    pub pack_kind: Option<String>,
     pub revision: u32,
     pub languages: Vec<String>,
     pub contents: Vec<&'static str>,
@@ -980,7 +1033,7 @@ fn pack_paths(root: &Path) -> Result<InstalledPaths> {
         .collect::<Vec<_>>();
     languages.sort();
     languages.dedup();
-    let contents = [
+    let contents: Vec<&'static str> = [
         "dictionary",
         "curriculum",
         "works",
@@ -994,9 +1047,19 @@ fn pack_paths(root: &Path) -> Result<InstalledPaths> {
     .into_iter()
     .filter(|kind| release.files.iter().any(|file| file.kind == *kind))
     .collect();
+    let pack_kind = release.pack_kind.or_else(|| {
+        let has_dict = contents.contains(&"dictionary");
+        let has_corpus = contents.contains(&"curriculum") || contents.contains(&"works");
+        match (has_dict, has_corpus) {
+            (true, false) => Some("language".into()),
+            (false, true) => Some("corpus".into()),
+            _ => None,
+        }
+    });
     Ok(InstalledPaths {
         key,
         pack_id: release.id,
+        pack_kind,
         revision: release.revision,
         languages,
         contents,
@@ -1395,7 +1458,7 @@ mod tests {
             std::env::temp_dir().join(format!("typologue-resource-test-{}", new_token().unwrap()));
         fs::create_dir(&root).unwrap();
         let _cleanup = Staging(Some(root.clone()));
-        let Some(source_root) = crate::optional_starter_pack() else {
+        let Some(source_root) = crate::optional_single_corpus_pack() else {
             return;
         };
         let file = root.join("starter.typopack");

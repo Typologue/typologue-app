@@ -317,6 +317,28 @@ impl Index {
         self.dictionary_exams.contains_key("ja")
     }
 
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.catalogs.extend(other.catalogs);
+        for (language, kinds) in other.entries {
+            let lang_slot = self.entries.entry(language).or_default();
+            for (kind, sources) in kinds {
+                let kind_slot = lang_slot.entry(kind).or_default();
+                for (source, entries) in sources {
+                    let source_slot = kind_slot.entry(source).or_default();
+                    for (entry, assignments) in entries {
+                        source_slot.entry(entry).or_default().extend(assignments);
+                    }
+                }
+            }
+        }
+        for (language, exams) in other.dictionary_exams {
+            self.dictionary_exams
+                .entry(language)
+                .or_default()
+                .extend(exams);
+        }
+    }
+
     pub(crate) fn load(
         &mut self,
         path: &Path,

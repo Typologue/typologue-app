@@ -9,6 +9,7 @@ runInNewContext(asset, {window, TextEncoder});
 const project = (...args) => ({...window.typologueInputPreview.project(...args)});
 const collect = (...args) => JSON.parse(JSON.stringify(window.typologueInputPreview.collect(...args)));
 const hint = (...args) => window.typologueInputPreview.hint(...args);
+const slidingWindow = (...args) => window.typologueInputPreview.slidingWindow(...args);
 const romajiRules = JSON.parse(
   readFileSync(new URL('../shared/rules/japanese-romaji.json', import.meta.url), 'utf8'),
 );
@@ -176,4 +177,49 @@ test('matches complete Japanese lenient romaji rules and emits spelling in batch
   assert.equal(hint(plan[0].units[1], ['shoushou'], 'syousy', romajiRules), 'syousyou');
   assert.equal(hint(plan[0].units[2], ['sennpai'], 'sen', romajiRules), 'sennpai');
   assert.equal(hint(plan[0].units[2], ['sennpai'], 'senp', romajiRules), 'senpai');
+});
+
+test('slidingWindow caps mobile to 6 and desktop to 12 chars with edge opacity fade', () => {
+  const irasshaimase = [{keys: ['irasshaimase']}];
+  // Desktop fits all 12 chars without clipping
+  const wide = slidingWindow(irasshaimase, 0, 'irassh', 'irasshaimase', 12);
+  assert.equal(wide.items.length, 12);
+  assert.equal(wide.clippedLeft, false);
+  assert.equal(wide.clippedRight, false);
+  assert.equal(wide.items.map((item) => item.ch).join(''), 'irasshaimase');
+  assert.equal(wide.items[6].role, 'next');
+  assert.equal(wide.items[6].opacity, 1);
+
+  // Mobile slices to at most 6 chars and fades left/right boundary characters
+  const mobileStart = slidingWindow(irasshaimase, 0, '', 'irasshaimase', 6);
+  assert.equal(mobileStart.items.length, 6);
+  assert.equal(mobileStart.items.map((item) => item.ch).join(''), 'irassh');
+  assert.equal(mobileStart.clippedLeft, false);
+  assert.equal(mobileStart.clippedRight, true);
+  assert.equal(mobileStart.items[0].role, 'next');
+  assert.equal(mobileStart.items[0].opacity, 1);
+  assert.ok(mobileStart.items[5].opacity < 0.35);
+  assert.ok(mobileStart.items[4].opacity < 0.7);
+
+  const mobileMid = slidingWindow(irasshaimase, 0, 'irassh', 'irasshaimase', 6);
+  assert.equal(mobileMid.items.length, 6);
+  assert.equal(mobileMid.clippedLeft, true);
+  assert.equal(mobileMid.clippedRight, true);
+  assert.equal(mobileMid.items.map((item) => item.ch).join(''), 'shaima');
+  assert.equal(mobileMid.items[2].ch, 'a');
+  assert.equal(mobileMid.items[2].role, 'next');
+  assert.equal(mobileMid.items[2].opacity, 1);
+  assert.ok(mobileMid.items[0].opacity < 0.35);
+  assert.ok(mobileMid.items[5].opacity < 0.35);
+
+  // Multi-word Japanese focus sentence slides smoothly on desktop (<= 12 chars)
+  const soseki = [{keys: ['wagahai']}, {keys: ['ha']}, {keys: ['neko']}, {keys: ['dearu']}];
+  const sosekiWide = slidingWindow(soseki, 1, '', 'ha', 12);
+  assert.equal(sosekiWide.items.length, 12);
+  assert.equal(sosekiWide.clippedLeft, true);
+  assert.equal(sosekiWide.clippedRight, true);
+  assert.equal(sosekiWide.items.map((item) => item.ch).join(''), 'gahaihanekod');
+  assert.equal(sosekiWide.items.find((item) => item.role === 'next')?.ch, 'h');
+  assert.ok(sosekiWide.items[0].opacity < 0.35);
+  assert.ok(sosekiWide.items[11].opacity < 0.35);
 });

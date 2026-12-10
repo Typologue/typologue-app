@@ -61,7 +61,252 @@ Widget? dialogueSpeaker(Object? name, [Object? previous]) {
 
 typedef ReadingPart = ({String text, String kana, String romaji});
 
-const _hintPadding = 2.0;
+enum TypingKeyRole { done, next, upcoming }
+
+typedef TypingWindowKey = ({
+  String ch,
+  TypingKeyRole role,
+  bool wordEnd,
+  double opacity,
+});
+
+class TypingSequenceWindow {
+  const TypingSequenceWindow({
+    required this.items,
+    required this.start,
+    required this.end,
+    required this.total,
+    required this.cursor,
+    required this.clippedLeft,
+    required this.clippedRight,
+    required this.maxChars,
+  });
+
+  final List<TypingWindowKey> items;
+  final int start;
+  final int end;
+  final int total;
+  final int cursor;
+  final bool clippedLeft;
+  final bool clippedRight;
+  final int maxChars;
+
+  static TypingSequenceWindow compute({
+    required List<List<String>> unitKeys,
+    required int activeUnit,
+    required String typed,
+    required String activeHint,
+    required int maxChars,
+  }) {
+    final limit = math.max(1, maxChars);
+    final raw = <({String ch, TypingKeyRole role, bool wordEnd})>[];
+    var cursor = -1;
+    final typedCount = typed.runes.length;
+    for (var u = 0; u < unitKeys.length; u++) {
+      final keys = unitKeys[u];
+      if (keys.isEmpty) continue;
+      final seq = u == activeUnit
+          ? (activeHint.isNotEmpty ? activeHint : keys.first)
+          : keys.first;
+      if (seq.isEmpty) continue;
+      final chars = seq.runes.map(String.fromCharCode).toList();
+      final isSpaceUnit = seq.trim().isEmpty;
+      var nextHasSpace = false;
+      for (var k = u + 1; k < unitKeys.length; k++) {
+        if (unitKeys[k].isNotEmpty) {
+          nextHasSpace = unitKeys[k].first.trim().isEmpty;
+          break;
+        }
+      }
+      for (var c = 0; c < chars.length; c++) {
+        var role = TypingKeyRole.upcoming;
+        if (u < activeUnit) {
+          role = TypingKeyRole.done;
+        } else if (u == activeUnit) {
+          if (c < typedCount) {
+            role = TypingKeyRole.done;
+          } else if (c == typedCount) {
+            role = TypingKeyRole.next;
+            if (cursor < 0) cursor = raw.length;
+          }
+        }
+        raw.add((
+          ch: chars[c],
+          role: role,
+          wordEnd: c == chars.length - 1 && !isSpaceUnit && !nextHasSpace,
+        ));
+      }
+    }
+    if (cursor < 0) cursor = raw.length;
+    final total = raw.length;
+    var start = 0;
+    var end = total;
+    if (total > limit) {
+      final lead = (limit - 1) ~/ 2;
+      start = (cursor - lead).clamp(0, total - limit);
+      end = math.min(total, start + limit);
+    }
+    final clippedLeft = start > 0;
+    final clippedRight = end < total;
+    final visible = <TypingWindowKey>[];
+    for (var i = start; i < end; i++) {
+      final item = raw[i];
+      final offset = i - start;
+      final distRight = (end - 1) - i;
+      var opacity = 1.0;
+      if (item.role != TypingKeyRole.next) {
+        if (clippedLeft) {
+          if (offset == 0) {
+            opacity = math.min(opacity, 0.24);
+          } else if (offset == 1) {
+            opacity = math.min(opacity, 0.56);
+          } else if (offset == 2 && limit >= 10) {
+            opacity = math.min(opacity, 0.80);
+          }
+        }
+        if (clippedRight) {
+          if (distRight == 0) {
+            opacity = math.min(opacity, 0.24);
+          } else if (distRight == 1) {
+            opacity = math.min(opacity, 0.56);
+          } else if (distRight == 2 && limit >= 10) {
+            opacity = math.min(opacity, 0.80);
+          }
+        }
+      }
+      visible.add((
+        ch: item.ch,
+        role: item.role,
+        wordEnd: item.wordEnd && i < end - 1,
+        opacity: opacity,
+      ));
+    }
+    return TypingSequenceWindow(
+      items: visible,
+      start: start,
+      end: end,
+      total: total,
+      cursor: cursor,
+      clippedLeft: clippedLeft,
+      clippedRight: clippedRight,
+      maxChars: limit,
+    );
+  }
+}
+
+class FocusTypingStrip extends StatelessWidget {
+  const FocusTypingStrip({
+    super.key,
+    required this.window,
+    required this.compact,
+    this.rejected = false,
+  });
+
+  final TypingSequenceWindow window;
+  final bool compact;
+  final bool rejected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = StudyPalette.of(context);
+    final fontSize = compact ? 26.0 : 32.0;
+    final minHeight = compact ? 50.0 : 60.0;
+    if (window.items.isEmpty) {
+      return SizedBox(height: minHeight);
+    }
+    return ExcludeSemantics(
+      child: Container(
+        constraints: BoxConstraints(minHeight: minHeight),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 18,
+          vertical: compact ? 7 : 8,
+        ),
+        decoration: BoxDecoration(
+          color: rejected ? palette.rejected : palette.raised,
+          border: Border.all(
+            color: rejected ? palette.accent : palette.border,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        alignment: Alignment.center,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final item in window.items) _buildKey(item, fontSize, palette),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKey(
+    TypingWindowKey item,
+    double fontSize,
+    StudyPalette palette,
+  ) {
+    final isSpace = item.ch == ' ';
+    final text = isSpace ? '\u00b7' : item.ch;
+    final isNext = item.role == TypingKeyRole.next;
+    final color = isNext
+        ? palette.accent
+        : isSpace
+        ? palette.ghost
+        : item.role == TypingKeyRole.done
+        ? palette.ink
+        : palette.quiet;
+    Widget glyph = Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+        fontFamily: 'monospace',
+        fontSize: fontSize,
+        height: 1.15,
+        letterSpacing: compact ? 1.2 : 1.8,
+        fontWeight: isNext
+            ? FontWeight.w700
+            : item.role == TypingKeyRole.done
+            ? FontWeight.w600
+            : FontWeight.w500,
+        color: color,
+        decoration: isNext ? TextDecoration.underline : null,
+        decorationColor: palette.accent,
+        decorationThickness: 2.2,
+      ),
+    );
+    if (isNext) {
+      glyph = DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.tint,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          child: glyph,
+        ),
+      );
+    } else if (isSpace) {
+      glyph = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: glyph,
+      );
+    }
+    if (item.wordEnd) {
+      glyph = Padding(
+        padding: EdgeInsets.only(right: fontSize * 0.28),
+        child: glyph,
+      );
+    }
+    if (item.opacity < 0.999) {
+      glyph = Opacity(opacity: item.opacity, child: glyph);
+    }
+    return glyph;
+  }
+}
 
 class ReadingWord {
   const ReadingWord({
@@ -106,7 +351,6 @@ class ReadingWord {
     ).merge(baseTextStyle);
     final kanaStyle = _style(12, palette.quiet);
     final romajiStyle = _style(11, palette.accent);
-    final input = hint.isEmpty ? null : _layoutHint(context, palette);
     double measure(ReadingPart part) =>
         [
           _width(context, TextSpan(text: part.text, style: baseStyle)),
@@ -196,10 +440,7 @@ class ReadingWord {
         ),
       );
       return SizedBox(
-        width: math.min(
-          width,
-          math.max(measured, first ? input?.width ?? 0 : 0),
-        ),
+        width: math.min(width, measured),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -210,16 +451,6 @@ class ReadingWord {
               )
             else
               core,
-            if (showKeyline)
-              SizedBox(
-                height: 18,
-                child: first && input != null
-                    ? _ReadingHint(
-                        text: input.text,
-                        nextKeyEnd: input.nextKeyEnd,
-                      )
-                    : null,
-              ),
           ],
         ),
       );
@@ -242,51 +473,6 @@ class ReadingWord {
     }
     return [build(whole, fullWidth, first: true, last: true)];
   }
-
-  ({TextSpan text, double width, double nextKeyEnd}) _layoutHint(
-    BuildContext context,
-    StudyPalette palette,
-  ) {
-    final length = typed.length;
-    final next = String.fromCharCode(hint.runes.skip(typed.runes.length).first);
-    final end = length + next.length;
-    final text = TextSpan(
-      style: DefaultTextStyle.of(context).style.copyWith(
-        fontSize: 11,
-        color: palette.quiet,
-        fontFamily: 'monospace',
-      ),
-      children: [
-        TextSpan(
-          text: typed,
-          style: TextStyle(color: palette.ink),
-        ),
-        TextSpan(
-          text: next,
-          style: TextStyle(
-            color: palette.accent,
-            decoration: TextDecoration.underline,
-          ),
-        ),
-        TextSpan(text: hint.substring(end)),
-      ],
-    );
-    final painter = TextPainter(
-      text: text,
-      textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-      maxLines: 1,
-    )..layout();
-    final width = painter.width.ceilToDouble() + _hintPadding * 2;
-    final nextKeyEnd = painter
-        .getBoxesForSelection(
-          TextSelection(baseOffset: length, extentOffset: end),
-        )
-        .fold(0.0, (right, box) => math.max(right, box.right));
-    painter.dispose();
-    return (text: text, width: width, nextKeyEnd: nextKeyEnd);
-  }
 }
 
 TextStyle _style(double size, Color color) => TextStyle(
@@ -306,64 +492,4 @@ double _width(BuildContext context, InlineSpan text) {
   final width = painter.width;
   painter.dispose();
   return width;
-}
-
-class _ReadingHint extends StatefulWidget {
-  const _ReadingHint({required this.text, required this.nextKeyEnd});
-
-  final TextSpan text;
-  final double nextKeyEnd;
-
-  @override
-  State<_ReadingHint> createState() => _ReadingHintState();
-}
-
-class _ReadingHintState extends State<_ReadingHint> {
-  final scroll = ScrollController();
-
-  @override
-  void dispose() {
-    scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = StudyPalette.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!scroll.hasClients) return;
-          final position =
-              (widget.nextKeyEnd + _hintPadding * 2 - constraints.maxWidth)
-                  .clamp(0.0, scroll.position.maxScrollExtent);
-          if (position != scroll.offset) scroll.jumpTo(position);
-        });
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          controller: scroll,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: constraints.maxWidth),
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: palette.tint,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _hintPadding),
-                  child: Text.rich(
-                    widget.text,
-                    textDirection: TextDirection.ltr,
-                    maxLines: 1,
-                    softWrap: false,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 }

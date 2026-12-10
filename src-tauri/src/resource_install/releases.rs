@@ -1,7 +1,6 @@
 use std::{
     collections::BTreeSet,
     fs::{self, File, OpenOptions, TryLockError},
-    io,
     path::{Path, PathBuf},
 };
 
@@ -9,7 +8,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ACTIVE, DIRECTORY, Installed, InstalledPaths, SourceOutcome, Staging, active_key,
+    DIRECTORY, Installed, InstalledPaths, SourceOutcome, Staging, active_keys, clear_active,
     installed_paths, journal, new_token, pack_paths, set_active, valid_id, validate,
 };
 use crate::{
@@ -136,26 +135,34 @@ fn release_paths(data: &Path, key: &str) -> Result<InstalledPaths> {
 
 pub struct Startup {
     pub bundle: PathBuf,
+    #[allow(dead_code)]
     pub pack: PathBuf,
+    pub packs: Vec<PathBuf>,
     overridden: bool,
-    installed_key: Option<String>,
-    _lease: Option<File>,
+    installed_keys: Vec<String>,
+    _leases: Vec<File>,
 }
 
 impl Startup {
     pub fn bundled(bundle: &Path) -> Self {
+        let packs = if bundle.join("manifest.json").is_file() {
+            vec![bundle.to_owned()]
+        } else {
+            Pack::discover_all_in(bundle)
+        };
         Self {
             bundle: bundle.to_owned(),
-            pack: bundle.to_owned(),
+            pack: packs.first().cloned().unwrap_or_else(|| bundle.to_owned()),
+            packs,
             overridden: false,
-            installed_key: None,
-            _lease: None,
+            installed_keys: Vec::new(),
+            _leases: Vec::new(),
         }
     }
 
     #[cfg(feature = "desktop-shell")]
     pub fn installed(&self) -> bool {
-        self.installed_key.is_some() && !self.overridden
+        !self.installed_keys.is_empty() && !self.overridden
     }
 
     #[cfg(any(test, feature = "desktop-shell"))]
@@ -164,24 +171,39 @@ impl Startup {
         let mut startup = Self::bundled(bundle);
         if let Some(path) = force_pack {
             startup.overridden = true;
-            startup.pack = path.canonicalize().map_err(Failure::pack)?;
+            let canonical = path.canonicalize().map_err(Failure::pack)?;
+            let discovered = Pack::discover_all_in(&canonical);
+            startup.packs = if discovered.is_empty() {
+                vec![canonical.clone()]
+            } else {
+                discovered
+            };
+            startup.pack = startup.packs[0].clone();
             let installs = data
                 .join(DIRECTORY)
                 .canonicalize()
                 .map_err(Failure::storage)?;
-            if startup.pack.parent() == Some(installs.as_path()) {
-                let name = startup
-                    .pack
-                    .file_name()
-                    .and_then(|item| item.to_str())
-                    .unwrap_or_default();
-                let paths = release_paths(data, name)?;
-                startup.attach(data, paths.key)?;
+            for pack_root in startup.packs.clone() {
+                if pack_root.parent() == Some(installs.as_path()) {
+                    let name = pack_root
+                        .file_name()
+                        .and_then(|item| item.to_str())
+                        .unwrap_or_default();
+                    let paths = release_paths(data, name)?;
+                    startup.attach(data, paths.key)?;
+                }
             }
-        } else if let Some(key) = active_key(data)? {
-            let paths = release_paths(data, &key)?;
-            startup.pack = paths.root;
-            startup.attach(data, key)?;
+        } else {
+            let keys = active_keys(data)?;
+            if !keys.is_empty() {
+                startup.packs.clear();
+                for key in keys {
+                    let paths = release_paths(data, &key)?;
+                    startup.packs.push(paths.root);
+                    startup.attach(data, key)?;
+                }
+                startup.pack = startup.packs[0].clone();
+            }
         }
         Ok(startup)
     }
@@ -190,18 +212,21 @@ impl Startup {
     fn attach(&mut self, data: &Path, key: String) -> Result<()> {
         let lease = lease_file(data, &key)?;
         lease.lock_shared().map_err(Failure::storage)?;
-        self.installed_key = Some(key);
-        self._lease = Some(lease);
+        self.installed_keys.push(key);
+        self._leases.push(lease);
         Ok(())
     }
 
-    fn running_id(&self) -> String {
-        if let Some(key) = &self.installed_key {
-            format!("{INSTALLED}{key}")
+    fn running_ids(&self) -> BTreeSet<String> {
+        if !self.installed_keys.is_empty() {
+            self.installed_keys
+                .iter()
+                .map(|key| format!("{INSTALLED}{key}"))
+                .collect()
         } else if self.overridden {
-            OVERRIDE.into()
+            BTreeSet::from([OVERRIDE.into()])
         } else {
-            BUNDLED.into()
+            BTreeSet::from([BUNDLED.into()])
         }
     }
 }
@@ -210,6 +235,8 @@ impl Startup {
 #[serde(rename_all = "camelCase")]
 pub struct Release {
     pub pack_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack_kind: Option<String>,
     pub revision: u32,
     pub languages: Vec<String>,
     pub contents: Vec<&'static str>,
@@ -235,12 +262,16 @@ pub fn inventory(data: &Path, startup: &Startup) -> Result<Vec<ReleaseFiles>> {
 }
 
 pub(super) fn inventory_locked(data: &Path, startup: &Startup) -> Result<Vec<ReleaseFiles>> {
-    let running = startup.running_id();
-    let selected = match active_key(data) {
-        Ok(key) => key.map_or_else(|| BUNDLED.into(), |key| format!("{INSTALLED}{key}")),
+    let running = startup.running_ids();
+    let selected: BTreeSet<String> = match active_keys(data) {
+        Ok(keys) if keys.is_empty() => BTreeSet::from([BUNDLED.into()]),
+        Ok(keys) => keys
+            .into_iter()
+            .map(|key| format!("{INSTALLED}{key}"))
+            .collect(),
         Err(error) => {
             eprintln!("read selected language pack: {error}");
-            String::new()
+            BTreeSet::new()
         }
     };
     let mut installed = installed_paths(data)?
@@ -249,21 +280,46 @@ pub(super) fn inventory_locked(data: &Path, startup: &Startup) -> Result<Vec<Rel
         .collect::<Vec<_>>();
     if startup.bundle.join("manifest.json").is_file() {
         installed.insert(0, (BUNDLED.into(), BUNDLED, pack_paths(&startup.bundle)?));
+    } else if !startup.overridden && startup.installed_keys.is_empty() {
+        for (idx, pack_root) in startup.packs.iter().enumerate() {
+            if pack_root.join("manifest.json").is_file()
+                && !installed
+                    .iter()
+                    .any(|(_, _, files)| pack_root == &files.root)
+            {
+                let id = if idx == 0 {
+                    BUNDLED.to_owned()
+                } else {
+                    format!("{BUNDLED}-{idx}")
+                };
+                installed.insert(idx, (id, BUNDLED, pack_paths(pack_root)?));
+            }
+        }
     }
-    if running == OVERRIDE
-        && startup.pack.join("manifest.json").is_file()
-        && !installed
-            .iter()
-            .any(|(_, _, files)| startup.pack == files.root)
-    {
-        installed.insert(0, (OVERRIDE.into(), OVERRIDE, pack_paths(&startup.pack)?));
+    if running.contains(OVERRIDE) {
+        for (idx, pack_root) in startup.packs.iter().enumerate() {
+            if pack_root.join("manifest.json").is_file()
+                && !installed
+                    .iter()
+                    .any(|(_, _, files)| pack_root == &files.root)
+            {
+                let id = if idx == 0 {
+                    OVERRIDE.to_owned()
+                } else {
+                    format!("{OVERRIDE}-{idx}")
+                };
+                installed.insert(idx, (id, OVERRIDE, pack_paths(pack_root)?));
+            }
+        }
     }
     installed
         .into_iter()
         .map(|(entry_id, origin, paths)| {
-            let is_running =
-                entry_id == running || (running == OVERRIDE && startup.pack == paths.root);
-            let is_selected = entry_id == selected;
+            let is_running = running.contains(&entry_id)
+                || ((running.contains(OVERRIDE) || running.contains(BUNDLED))
+                    && startup.packs.iter().any(|root| root == &paths.root));
+            let is_selected =
+                selected.contains(&entry_id) || (selected.contains(BUNDLED) && origin == BUNDLED);
             let mut bytes = 0;
             for (path, _) in &paths.files {
                 bytes += path.metadata().map_err(Failure::storage)?.len();
@@ -271,6 +327,7 @@ pub(super) fn inventory_locked(data: &Path, startup: &Startup) -> Result<Vec<Rel
             Ok(ReleaseFiles {
                 release: Release {
                     pack_id: paths.pack_id,
+                    pack_kind: paths.pack_kind,
                     revision: paths.revision,
                     languages: paths.languages,
                     contents: paths.contents,
@@ -332,13 +389,18 @@ pub fn select(data: &Path, startup: &Startup, request: ReleaseRequest) -> Result
     validate(&paths.root)?;
     if let Some(key) = keys {
         set_active(data, key)?;
-    } else if let Err(error) = fs::remove_file(data.join(ACTIVE))
-        && error.kind() != io::ErrorKind::NotFound
-    {
-        return Err(Failure::storage(error));
+    } else {
+        clear_active(data)?;
     }
+    let next_selected: BTreeSet<String> = match active_keys(data)? {
+        keys if keys.is_empty() => BTreeSet::from([BUNDLED.into()]),
+        keys => keys
+            .into_iter()
+            .map(|key| format!("{INSTALLED}{key}"))
+            .collect(),
+    };
     Ok(SelectionResult {
-        restart_required: startup.running_id() != request.release_id,
+        restart_required: startup.running_ids() != next_selected,
     })
 }
 
@@ -376,10 +438,13 @@ pub fn remove(
     if paths.fingerprint != request.fingerprint {
         return Ok(RemovalResult::blocked("changed"));
     }
-    if active_key(data).ok().flatten().as_deref() == Some(key) {
+    if active_keys(data)
+        .ok()
+        .is_some_and(|keys| keys.iter().any(|active| active == key))
+    {
         return Ok(RemovalResult::blocked("selected"));
     }
-    if startup.installed_key.as_deref() == Some(key) {
+    if startup.installed_keys.iter().any(|running| running == key) {
         return Ok(RemovalResult::blocked("running"));
     }
     let lease = lease_file(data, key)?;
@@ -454,8 +519,9 @@ fn has_pinned_content(
         .into_iter()
         .filter(|release| release.key != paths.key && release.pack_id == paths.pack_id)
         .map(|release| release.root);
-    let alternatives: BTreeSet<_> = [startup.bundle.clone(), startup.pack.clone()]
+    let alternatives: BTreeSet<_> = [startup.bundle.clone()]
         .into_iter()
+        .chain(startup.packs.iter().cloned())
         .chain(other)
         .collect();
     for root in alternatives {
@@ -511,6 +577,7 @@ fn same_plan(left: &Lesson, right: &Lesson) -> bool {
     any(target_os = "linux", target_os = "macos", target_os = "windows")
 ))]
 mod tests {
+    use super::super::active_key;
     use super::*;
     use crate::Application;
     use serde_json::{Value, json};
@@ -565,7 +632,7 @@ mod tests {
         let data =
             std::env::temp_dir().join(format!("typologue-releases-{}", new_token().unwrap()));
         let _cleanup = Staging(Some(data.clone()));
-        let Some(bundle) = crate::optional_starter_pack() else {
+        let Some(bundle) = crate::optional_single_corpus_pack() else {
             return;
         };
         let original = Pack::open(&bundle).unwrap();

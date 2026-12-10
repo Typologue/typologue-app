@@ -12,11 +12,13 @@ function run(command, args, cwd = app, env = process.env) {
   if (result.status !== 0) throw new Error(`${command} exited with status ${result.status}`);
 }
 
-function findPackManifest(root, expectedId = 'typologue-starter', maxDepth = 6) {
+function findPackRoot(root, maxDepth = 6) {
   if (!existsSync(root)) return null;
   if (existsSync(join(root, 'manifest.json'))) return root;
+  const preferredBuilds = join(root, 'language-packs', 'builds');
+  const start = existsSync(preferredBuilds) ? preferredBuilds : root;
   const matches = [];
-  const queue = [{dir: root, depth: 0}];
+  const queue = [{dir: start, depth: 0}];
   while (queue.length > 0) {
     const {dir, depth} = queue.shift();
     if (depth >= maxDepth) continue;
@@ -35,7 +37,9 @@ function findPackManifest(root, expectedId = 'typologue-starter', maxDepth = 6) 
       if (existsSync(manifestPath)) {
         try {
           const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-          if (!expectedId || manifest.id === expectedId) matches.push({dir: next, name: entry.name});
+          if (typeof manifest.id === 'string' && manifest.id.length > 0) {
+            matches.push({dir: next, id: manifest.id});
+          }
         } catch {
           // Ignore unreadable or non-pack manifests.
         }
@@ -45,8 +49,8 @@ function findPackManifest(root, expectedId = 'typologue-starter', maxDepth = 6) 
     }
   }
   if (matches.length === 0) return null;
-  matches.sort((a, b) => Number(b.name === 'starter') - Number(a.name === 'starter') || a.dir.length - b.dir.length || a.dir.localeCompare(b.dir));
-  return matches[0].dir;
+  if (matches.length === 1) return matches[0].dir;
+  return start;
 }
 
 run(process.execPath, ['--test', 'scripts/build-platform.test.mjs', 'scripts/browser-server.test.mjs',
@@ -57,13 +61,13 @@ if (spawnSync('cargo', ['fmt', '--version'], {cwd: app, stdio: 'ignore'}).status
 const searchRoot = process.env.TYPOLOGUE_TEST_PACK
   ? resolve(process.env.TYPOLOGUE_TEST_PACK)
   : join(app, '../resources');
-const starterPack = findPackManifest(searchRoot);
+const testPack = findPackRoot(searchRoot);
 const cargoTestArgs = ['test', '--locked', '--manifest-path', 'src-tauri/Cargo.toml', '--no-default-features',
   '--features', 'daemon-cli', '-j', '2'];
-if (!starterPack) {
+if (!testPack) {
   cargoTestArgs.push('--lib', '--bins', '--test', 'packless', '--test', 'remote_profiles');
 }
-run('cargo', cargoTestArgs, app, starterPack ? {...process.env, TYPOLOGUE_TEST_PACK: starterPack} : process.env);
+run('cargo', cargoTestArgs, app, testPack ? {...process.env, TYPOLOGUE_TEST_PACK: testPack} : process.env);
 run(process.execPath, [join(app, 'node_modules/typescript/bin/tsc'), '--project', 'web/tsconfig.json']);
 const flutterRoot = join(app, 'flutter');
 const flutterLocales = join(flutterRoot, 'assets/i18n');

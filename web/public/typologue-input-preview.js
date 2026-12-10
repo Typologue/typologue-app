@@ -372,6 +372,84 @@
     };
   }
 
+  function slidingWindow(entries, activeUnit, typed, activeHint, maxChars) {
+    const limit = Math.max(1, maxChars | 0);
+    const items = [];
+    let cursor = -1;
+    for (let u = 0; u < entries.length; u++) {
+      const entry = entries[u];
+      const keys = entry?.keys ?? [];
+      if (!keys.length) continue;
+      const seq = u === activeUnit ? (activeHint || keys[0] || "") : (keys[0] || "");
+      if (!seq) continue;
+      const chars = Array.from(seq);
+      const typedLen = u === activeUnit ? Array.from(typed || "").length : 0;
+      const isSpaceUnit = /^\s+$/.test(seq);
+      let nextHasSpace = false;
+      for (let k = u + 1; k < entries.length; k++) {
+        const nk = entries[k]?.keys ?? [];
+        if (nk.length) {
+          nextHasSpace = /^\s+$/.test(nk[0] || "");
+          break;
+        }
+      }
+      for (let c = 0; c < chars.length; c++) {
+        let role = "upcoming";
+        if (u < activeUnit) {
+          role = "done";
+        } else if (u === activeUnit) {
+          if (c < typedLen) role = "done";
+          else if (c === typedLen) {
+            role = "next";
+            if (cursor < 0) cursor = items.length;
+          }
+        }
+        items.push({
+          ch: chars[c],
+          role,
+          wordEnd: c === chars.length - 1 && !isSpaceUnit && !nextHasSpace,
+        });
+      }
+    }
+    if (cursor < 0) cursor = items.length;
+    const total = items.length;
+    let start = 0;
+    let end = total;
+    if (total > limit) {
+      const lead = Math.floor((limit - 1) / 2);
+      start = Math.max(0, Math.min(cursor - lead, total - limit));
+      end = Math.min(total, start + limit);
+    }
+    const clippedLeft = start > 0;
+    const clippedRight = end < total;
+    const visible = [];
+    for (let i = start; i < end; i++) {
+      const item = items[i];
+      const offset = i - start;
+      const distRight = (end - 1) - i;
+      let opacity = 1;
+      if (item.role !== "next") {
+        if (clippedLeft) {
+          if (offset === 0) opacity = Math.min(opacity, 0.24);
+          else if (offset === 1) opacity = Math.min(opacity, 0.56);
+          else if (offset === 2 && limit >= 10) opacity = Math.min(opacity, 0.8);
+        }
+        if (clippedRight) {
+          if (distRight === 0) opacity = Math.min(opacity, 0.24);
+          else if (distRight === 1) opacity = Math.min(opacity, 0.56);
+          else if (distRight === 2 && limit >= 10) opacity = Math.min(opacity, 0.8);
+        }
+      }
+      visible.push({
+        ch: item.ch,
+        role: item.role,
+        wordEnd: item.wordEnd && i < end - 1,
+        opacity,
+      });
+    }
+    return {items: visible, start, end, total, cursor, clippedLeft, clippedRight, maxChars: limit};
+  }
+
   function project(checkpoint, pendingKeys, target, mode, sentences, inputKeys, romajiRules) {
     return match(checkpoint, pendingKeys, target, mode, sentences, inputKeys, false, romajiRules);
   }
@@ -380,5 +458,5 @@
     return match(checkpoint, pendingKeys, target, mode, sentences, inputKeys, true, romajiRules);
   }
 
-  window.typologueInputPreview = Object.freeze({project, collect, hint});
+  window.typologueInputPreview = Object.freeze({project, collect, hint, slidingWindow});
 })();

@@ -312,7 +312,7 @@ impl Application {
         let lesson = found.view();
         let pack = self.pack.identity();
         let source_scope = found.checkpoint_scope(pack.0);
-        let dictionary = self.pack.dictionary()?;
+        let dictionary = self.pack.dictionary_for(&track.target)?;
         let mut query = review::WordLookup::new(
             &dictionary,
             track,
@@ -364,7 +364,7 @@ impl Application {
             .get(index)
             .ok_or_else(|| Failure::invalid("invalid contextual sentence index"))?;
         let track = self.contextual_track(lesson.target, reference)?;
-        let dictionary = self.pack.dictionary()?;
+        let dictionary = self.pack.dictionary_for(&track.target)?;
         let mut query = review::WordLookup::new(
             &dictionary,
             track,

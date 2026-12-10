@@ -91,6 +91,7 @@ export interface StorageEntry {
 }
 export interface ResourceRelease {
   packId: string;
+  packKind?: "language" | "corpus";
   revision: number;
   languages: string[];
   contents?: string[];
@@ -113,6 +114,7 @@ export interface StorageOverview {
   entries: StorageEntry[];
   recommendedPacks?: {
     packId: string;
+    packKind?: "language" | "corpus";
     revision: number;
     language: string;
     descriptionKey: string;

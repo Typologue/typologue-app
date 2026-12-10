@@ -186,7 +186,7 @@ impl Application {
             {
                 return Err(Failure::invalid("invalid lexical relation seed"));
             }
-            let db = self.pack.dictionary()?;
+            let db = self.pack.dictionary_for(&track.target)?;
             if ecdict && let Some(source) = self.pack.sources().get("cmudict") {
                 pronunciations =
                     cmudict_pronunciations(&db, track, &request.sense, surface, &source.url)?;

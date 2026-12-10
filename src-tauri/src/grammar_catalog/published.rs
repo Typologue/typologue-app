@@ -179,6 +179,10 @@ fn unit_boundaries(text: &str, units: &[Unit]) -> Option<Vec<usize>> {
 }
 
 impl Catalog {
+    pub(crate) fn source(&self) -> &str {
+        &self.data.id
+    }
+
     pub(crate) fn open(path: &Path, bytes: u64, id: &str, source: &Source) -> Result<Self> {
         if !(1..=MAX_PAYLOAD_BYTES).contains(&bytes) || !valid_dataset_source(source) {
             return Err(Failure::pack(

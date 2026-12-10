@@ -8133,7 +8133,6 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
             semanticsLabel: visible,
           )
         : Text(visible, style: style);
-    final pattern = active ? inputHint(unit, keys, currentHint) ?? '' : '';
     final presented = DecoratedBox(
       key: active ? passageCaretAnchor : null,
       decoration: BoxDecoration(
@@ -8169,48 +8168,6 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
           InkWell(onTap: () => selectReadingWord(position), child: presented)
         else
           presented,
-        SizedBox(
-          height: 18,
-          child: pattern.isEmpty
-              ? null
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tint,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text.rich(
-                    TextSpan(
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: dim,
-                        fontFamily: 'monospace',
-                      ),
-                      children: [
-                        TextSpan(
-                          text: currentHint,
-                          style: TextStyle(
-                            color: ink,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        TextSpan(
-                          text: pattern.substring(
-                            currentHint.length,
-                            currentHint.length + 1,
-                          ),
-                          style: TextStyle(
-                            color: accent,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                        TextSpan(
-                          text: pattern.substring(currentHint.length + 1),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-        ),
       ],
     );
   }
@@ -8499,8 +8456,6 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (canSpeakAt(authoritativeLine))
-            Align(alignment: Alignment.centerRight, child: speaker()),
           ListenableBuilder(
             listenable: passageChanges,
             builder: (context, _) {
@@ -8524,36 +8479,80 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
                 0,
                 sentences.length - 1,
               );
+              final focusSentence = sentences[readingCentre];
+              final focusUnits = objects(focusSentence['units']);
+              final focusKeys = [
+                for (final (pos, u) in focusUnits.indexed)
+                  inputKeys(u, readingCentre, pos),
+              ];
+              final activePos = cursor.complete ? focusUnits.length : cursor.unit;
+              final activeHint = !cursor.complete && activePos < focusUnits.length
+                  ? inputHint(
+                          focusUnits[activePos],
+                          focusKeys[activePos],
+                          cursor.typed,
+                        ) ??
+                        ''
+                  : '';
+              final stripWindow = TypingSequenceWindow.compute(
+                unitKeys: focusKeys,
+                activeUnit: activePos,
+                typed: cursor.typed,
+                activeHint: activeHint,
+                maxChars: compact ? 6 : 12,
+              );
+              final stripRow = Padding(
+                padding: EdgeInsets.only(bottom: compact ? 10 : 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: FocusTypingStrip(
+                        window: stripWindow,
+                        compact: compact,
+                        rejected: cursor.rejected,
+                      ),
+                    ),
+                    if (canSpeakAt(authoritativeLine)) ...[
+                      const SizedBox(width: 10),
+                      speaker(),
+                    ],
+                  ],
+                ),
+              );
               final visible = visibleLines(readingCentre).toList();
               final lines = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: visible.indexed.map((row) {
-                  final (offset, (index, entry)) = row;
-                  final name = dialogueSpeaker(
-                    entry['speaker'],
-                    offset == 0 ? null : visible[offset - 1].$2['speaker'],
-                  );
-                  final line = readingLine(
-                    index,
-                    entry,
-                    compact,
-                    skipped,
-                    cursor,
-                  );
-                  return Opacity(
-                    opacity: !focus || index == readingCentre
-                        ? 1
-                        : index < readingCentre
-                        ? .38
-                        : .26,
-                    child: name == null
-                        ? line
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [name, line],
-                          ),
-                  );
-                }).toList(),
+                children: [
+                  stripRow,
+                  ...visible.indexed.map((row) {
+                    final (offset, (index, entry)) = row;
+                    final name = dialogueSpeaker(
+                      entry['speaker'],
+                      offset == 0 ? null : visible[offset - 1].$2['speaker'],
+                    );
+                    final line = readingLine(
+                      index,
+                      entry,
+                      compact,
+                      skipped,
+                      cursor,
+                    );
+                    return Opacity(
+                      opacity: !focus || index == readingCentre
+                          ? 1
+                          : index < readingCentre
+                          ? .38
+                          : .26,
+                      child: name == null
+                          ? line
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [name, line],
+                            ),
+                    );
+                  }),
+                ],
               );
               return PassageCaret(
                 anchor: passageCaretAnchor,

@@ -35,8 +35,14 @@ impl Profile {
         let root = std::env::var_os("TYPOLOGUE_TEST_PACK")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../resources"));
-        typologue::Pack::discover_in(&root, Some("typologue-starter"), Some("starter"))
-            .expect("starter pack manifest.json not found under TYPOLOGUE_TEST_PACK")
+        let builds = root.join("language-packs/builds");
+        if builds.is_dir() && !typologue::Pack::discover_all_in(&builds).is_empty() {
+            return builds;
+        }
+        if !typologue::Pack::discover_all_in(&root).is_empty() {
+            return root;
+        }
+        panic!("no language or corpus pack manifest.json found under TYPOLOGUE_TEST_PACK")
     }
 
     fn command(&self) -> Command {
@@ -1028,6 +1034,10 @@ fn archived_practice_filters_and_reviews_the_exact_pinned_source() {
         .unwrap(),
         1,
     );
+    let active_pack_id = result(&mut daemon, "library", Value::Null)["packId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     for (id, lesson, time) in [
         ("archive-legacy-track", "soseki-cat-opening", 1),
         ("archive-missing-source", "removed-lesson", 4_000_000_000i64),
@@ -1035,8 +1045,8 @@ fn archived_practice_filters_and_reviews_the_exact_pinned_source() {
         let value = json!({"sequence": 3, "sentence": 0, "unit": 0, "typed": "wa",
                            "accepted": 2, "errors": 0, "complete": false, "sessionId": id});
         db.execute(
-            "INSERT INTO practice_attempts VALUES ('typologue-starter', 'ja-en', ?1, 1, 3, ?2, ?3)",
-            rusqlite::params![lesson, time, value.to_string()],
+            "INSERT INTO practice_attempts VALUES (?1, 'ja-en', ?2, 1, 3, ?3, ?4)",
+            rusqlite::params![active_pack_id, lesson, time, value.to_string()],
         )
         .unwrap();
     }

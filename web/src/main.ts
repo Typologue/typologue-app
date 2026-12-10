@@ -86,6 +86,16 @@ declare global {
       collect?(checkpoint: Checkpoint, keys: string[], target: string, mode: InputMode | undefined,
         sentences: Lesson["sentences"], plans?: Study["inputKeys"], romajiRules?: Study["romajiRules"]): PracticeCollection;
       hint?(unit: Unit, keys: string[], typed: string, romajiRules?: Study["romajiRules"]): string | undefined;
+      slidingWindow?(entries: Array<{keys: string[]}>, activeUnit: number, typed: string, activeHint: string, maxChars: number): {
+        items: Array<{ch: string; role: "done" | "next" | "upcoming"; wordEnd: boolean; opacity: number}>;
+        start: number;
+        end: number;
+        total: number;
+        cursor: number;
+        clippedLeft: boolean;
+        clippedRight: boolean;
+        maxChars: number;
+      };
     };
   }
 }
@@ -3267,7 +3277,7 @@ function clearTypingRejection() {
   if (!typingRejection) return;
   window.clearTimeout(typingRejection.timer);
   typingRejection = undefined;
-  for (const unit of app.querySelectorAll("[data-typing-lines] .unit.rejected")) {
+  for (const unit of app.querySelectorAll("[data-typing-lines] .unit.rejected, [data-focus-typing-strip].rejected")) {
     unit.classList.remove("rejected");
   }
 }
@@ -3322,20 +3332,54 @@ function typingUnit(unit: Unit, line: number, position: number, state: TypingCur
       ? `<span class="ink-prefix">${escape(unit.text.slice(0, state.typed.length))}</span><span class="ink-next">${escape(unit.text.slice(state.typed.length))}</span>`
       : escape(unit.text);
   const keys = inputKeys(unit.keys, line, position);
-  const hint = active ? inputHint(unit, keys, state.typed) : "";
   if (target === "ja" && (unit.reading || unit.romaji)) {
     return readingGroup(unit, {
       reading, romaji, escape,
-      typing: {state: cls, hint: hint ?? "", typed: active ? state.typed : "", line, position,
+      typing: {state: cls, hint: "", typed: active ? state.typed : "", line, position,
         button: keys.length > 0 && !!unit.text.trim(), currentLine: line === checkpoint.sentence},
     });
   }
   const caret = active ? typingCaret(line, position) : "";
   if (!keys.length || !unit.text.trim()) return `<span class="unit ${cls}">${visible}${caret}</span>`;
-  const [next = "", ...remaining] = Array.from(hint.slice(state.typed.length));
-  const shown = hint ? `<span class="hint"><span class="hint-done">${escape(state.typed)}</span><span class="hint-next">${escape(next)}</span>${escape(remaining.join(""))}</span>` : "";
   return `<span class="unit ${cls}"><button type="button" data-action="word" data-word="${position}"
-    ${line === checkpoint.sentence ? `data-study-focus="word:${line}:${position}"` : "disabled"}>${visible}</button>${shown}${caret}</span>`;
+    ${line === checkpoint.sentence ? `data-study-focus="word:${line}:${position}"` : "disabled"}>${visible}</button>${caret}</span>`;
+}
+
+const compactTypingMedia = window.matchMedia("(max-width: 767px)");
+compactTypingMedia.addEventListener("change", () => {
+  if (inActiveStudy()) paintPendingInput(false);
+});
+
+function focusTypingStripHtml() {
+  if (!study) return "";
+  const {lesson, checkpoint} = study;
+  const state = typingCursor();
+  const sentenceIndex = Math.min(state.sentence, lesson.sentences.length - 1);
+  const sentence = lesson.sentences[sentenceIndex];
+  if (!sentence) return "";
+  const maxChars = compactTypingMedia.matches ? 6 : 12;
+  const entries = sentence.units.map((unit, position) => ({keys: inputKeys(unit.keys, sentenceIndex, position)}));
+  const activeUnit = state.complete ? sentence.units.length : state.unit;
+  const activeUnitObj = sentence.units[activeUnit];
+  const activeKeys = activeUnitObj ? entries[activeUnit]?.keys ?? [] : [];
+  const activeHint = activeUnitObj && !state.complete ? (inputHint(activeUnitObj, activeKeys, state.typed) ?? "") : "";
+  const rejected = !!(typingRejection && typingRejection.selection === selection &&
+    typingRejection.sessionId === checkpoint.sessionId && typingRejection.sentence === sentenceIndex &&
+    typingRejection.unit === activeUnit);
+  const win = window.typologueInputPreview?.slidingWindow?.(entries, activeUnit, state.typed, activeHint, maxChars);
+  if (!win || !win.items.length) {
+    return `<div class="focus-typing-strip is-empty" data-focus-typing-strip data-window-max="${maxChars}" dir="ltr" aria-hidden="true"></div>`;
+  }
+  const glyphs = win.items.map((item) => {
+    const isSpace = item.ch === " ";
+    const classes = `focus-key ${item.role}${item.wordEnd ? " word-end" : ""}${isSpace ? " space-key" : ""}`;
+    const style = item.opacity < 0.999 ? ` style="opacity:${item.opacity.toFixed(2)}"` : "";
+    const text = isSpace ? "\u00b7" : escape(item.ch);
+    return `<span class="${classes}"${style}>${text}</span>`;
+  }).join("");
+  return `<div class="focus-typing-strip${rejected ? " rejected" : ""}" data-focus-typing-strip
+    data-window-max="${maxChars}" data-clipped-left="${win.clippedLeft}" data-clipped-right="${win.clippedRight}"
+    dir="ltr" aria-live="off">${glyphs}</div>`;
 }
 
 function typingLines() {
@@ -3361,6 +3405,8 @@ function paintPendingInput(advanceCaret = false) {
   if (!lines || !study) return;
   const focused = studyControlFocus();
   const caret = passageCaret(app);
+  const stripSlot = app.querySelector<HTMLElement>("[data-focus-typing-slot]");
+  if (stripSlot) stripSlot.innerHTML = focusTypingStripHtml();
   lines.innerHTML = typingLines();
   observeReadings(app);
   movePassageCaret(app, caret, advanceCaret);
@@ -4106,7 +4152,8 @@ function renderStudy() {
   const sentenceSpeaker = (focusKey: string) => hasReviewAudio(checkpoint.sentence)
     ? speaker("speak-sentence", t("a11y.read_current_sentence"), shortcutLabel("speakSentence"), focusKey) : "";
   const passageAudio = sentenceSpeaker("passage-audio");
-  const passage = `<section class="card passage${activeWork ? " work-passage" : ""}">${passageAudio ? `<div class="passage-action">${passageAudio}</div>` : ""}
+  const passage = `<section class="card passage${activeWork ? " work-passage" : ""}">
+      <div class="passage-top-row"><div class="focus-typing-slot" data-focus-typing-slot>${focusTypingStripHtml()}</div>${passageAudio ? `<div class="passage-action">${passageAudio}</div>` : ""}</div>
       <div class="lines" data-typing-lines lang="${escape(lesson.target)}">${typingLines()}</div>
       ${focus && peek ? `<aside class="card peek" id="focus-lookup">${wordPanel()}</aside>` : ""}
       <div class="typing-actions">${button("type", t("draft.type"), 'class="type-action" data-study-focus="type"')}

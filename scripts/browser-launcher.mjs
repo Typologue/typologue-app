@@ -1,5 +1,5 @@
-import {existsSync} from 'node:fs';
-import {join, resolve} from 'node:path';
+import {existsSync, statSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {parseArgs} from 'node:util';
 import {connectEngine} from './browser-engine.mjs';
 import {serveBrowser} from './browser-server.mjs';
@@ -31,7 +31,7 @@ export async function launchBrowser(command, defaults, args = process.argv.slice
   }
 
   const daemonArgs = ['--data-dir', resolve(values['data-dir'])];
-  if (values.pack && existsSync(join(resolve(values.pack), 'manifest.json'))) {
+  if (values.pack && existsSync(resolve(values.pack)) && statSync(resolve(values.pack)).isDirectory()) {
     daemonArgs.unshift('--pack', resolve(values.pack));
   }
   const engine = connectEngine(resolve(values.daemon), daemonArgs);

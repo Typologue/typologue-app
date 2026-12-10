@@ -44,3 +44,9 @@ required-features = ["desktop-shell"]
 name = "typologue-daemon"
 path = "src/bin/typologue-daemon.rs"
 required-features = ["daemon-cli"]
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.serde_json]
+opt-level = 3

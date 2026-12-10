@@ -229,22 +229,26 @@ def launch_archive(
     frontend: str,
     work_dir: Path,
     pack_from_tar: Path | None = None,
+    pack_dir: Path | None = None,
 ) -> Browser:
     pkg_dir = work_dir / f"pkg-{frontend}"
     pkg_dir.mkdir(parents=True, exist_ok=True)
     with tarfile.open(tar_path) as tf:
         tf.extractall(pkg_dir)
     if pack_from_tar is not None:
-        pack_dir = pkg_dir / "pack"
-        if pack_dir.exists():
-            shutil.rmtree(pack_dir)
+        dest_pack_dir = pkg_dir / "pack"
+        if dest_pack_dir.exists():
+            shutil.rmtree(dest_pack_dir)
         with tarfile.open(pack_from_tar) as ptf:
             members = [m for m in ptf.getmembers() if m.name == "./pack" or m.name.startswith("./pack/") or m.name == "pack" or m.name.startswith("pack/")]
             ptf.extractall(pkg_dir, members=members)
     data_dir = work_dir / f"data-{frontend}"
     data_dir.mkdir(parents=True, exist_ok=True)
+    cmd = ["node", str(pkg_dir / "launch.mjs"), "--port", "0", "--data-dir", str(data_dir)]
+    if pack_dir is not None:
+        cmd.extend(["--pack", str(pack_dir.resolve())])
     proc = subprocess.Popen(
-        ["node", str(pkg_dir / "launch.mjs"), "--port", "0", "--data-dir", str(data_dir)],
+        cmd,
         cwd=work_dir,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -595,7 +599,10 @@ def capture_flutter(fb: Browser, out_dir: Path, captured: list[str], mock_base_u
     fclick(ZH_RESOURCES)
     time.sleep(0.3)
     save_shot(fb, out_dir, "flutter-resources-wide", captured)
+    fb.size(1320, 1600)
+    time.sleep(0.35)
     fclick(ZH_STORAGE_DETAIL)
+    fb.size(1320, 900)
     time.sleep(0.35)
     save_shot(fb, out_dir, "flutter-storage-wide", captured)
 
@@ -682,6 +689,12 @@ def main() -> None:
         help="Optional browser tarball whose ./pack directory overlays the launched build.",
     )
     parser.add_argument(
+        "--pack-dir",
+        type=Path,
+        default=None,
+        help="Optional unpacked pack directory or parent directory of per-language packs.",
+    )
+    parser.add_argument(
         "--frontend",
         choices=("all", "web", "flutter"),
         default="all",
@@ -705,11 +718,11 @@ def main() -> None:
             mock_base_url = start_mock_llm_server(server_stack)
             if args.frontend in ("all", "web"):
                 with ExitStack() as stack:
-                    wb = launch_archive(stack, web_tar, "web", wd, pack_from_tar=args.pack_from_tar)
+                    wb = launch_archive(stack, web_tar, "web", wd, pack_from_tar=args.pack_from_tar, pack_dir=args.pack_dir)
                     capture_web(wb, args.out, captured, mock_base_url)
             if args.frontend in ("all", "flutter"):
                 with ExitStack() as stack:
-                    fb = launch_archive(stack, flutter_tar, "flutter", wd, pack_from_tar=args.pack_from_tar)
+                    fb = launch_archive(stack, flutter_tar, "flutter", wd, pack_from_tar=args.pack_from_tar, pack_dir=args.pack_dir)
                     capture_flutter(fb, args.out, captured, mock_base_url)
 
     print(json.dumps({"out": str(args.out), "count": len(captured), "files": captured}, indent=2))

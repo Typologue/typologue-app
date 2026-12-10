@@ -133,3 +133,18 @@ test('GitHub release workflow filters Windows NSIS installers without matching r
   assert.match(workflow, /-name "\*-setup-\*\.exe"/);
   assert.doesNotMatch(workflow, /-name "\*\.exe"/);
 });
+
+test('GitHub iOS workflow selects an Xcode with an available matching iOS runtime and verifies archive destinations', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /--sdk",\s*"iphoneos",\s*"--show-sdk-version"/);
+  assert.match(workflow, /isAvailable/);
+  assert.match(workflow, /-project src-tauri\/gen\/apple\/typologue\.xcodeproj -scheme typologue_iOS -showdestinations/);
+  assert.match(workflow, /name:Any iOS Device/);
+  assert.doesNotMatch(workflow, /simctl list runtimes --json \| grep -q/);
+});
+
+test('iOS build script packages unsigned xcarchive fallback when IPA is not directly exported', () => {
+  const buildScript = readFileSync(new URL('./build.mjs', import.meta.url), 'utf8');
+  assert.match(buildScript, /\.xcarchive\/Products\/Applications\//);
+  assert.match(buildScript, /run\('ditto',\s*\['-c', '-k', '--sequesterRsrc', '--keepParent', 'Payload', destination\]/);
+});

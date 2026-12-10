@@ -1,10 +1,56 @@
 [
   {
-    "packId": "typologue-korean-starter-exchange",
-    "revision": 1,
+    "packId": "typologue-lang-ja",
+    "packKind": "language",
+    "revision": 38,
+    "language": "ja",
+    "descriptionKey": "resources.pack.language_contents",
+    "archiveBytes": 415262720,
+    "archiveSha256": "ab78b2708acb4a1481c20ffdd3724e5541cc4e24a076531b73c8b009ba1d2a96"
+  },
+  {
+    "packId": "typologue-corpus-ja",
+    "packKind": "corpus",
+    "revision": 38,
+    "language": "ja",
+    "descriptionKey": "resources.pack.corpus_contents",
+    "archiveBytes": 56524800,
+    "archiveSha256": "53394fda778f2c103b18b24f062cbba54aaffaf947a0cbb640554622e0b36440"
+  },
+  {
+    "packId": "typologue-lang-en",
+    "packKind": "language",
+    "revision": 38,
+    "language": "en",
+    "descriptionKey": "resources.pack.language_contents",
+    "archiveBytes": 261365760,
+    "archiveSha256": "82d4e0af4a38e9735e4fe3e30549602c6d40de49caa2ea86df7348bb145744e5"
+  },
+  {
+    "packId": "typologue-corpus-en",
+    "packKind": "corpus",
+    "revision": 38,
+    "language": "en",
+    "descriptionKey": "resources.pack.corpus_contents",
+    "archiveBytes": 47482880,
+    "archiveSha256": "2a0af0d974d90fca3b278cd3e3e85641be6b2123e56fad67ad6290b08ff12029"
+  },
+  {
+    "packId": "typologue-lang-ko",
+    "packKind": "language",
+    "revision": 38,
     "language": "ko",
-    "descriptionKey": "resources.korean_starter_contents",
-    "archiveBytes": 12267520,
-    "archiveSha256": "4cb614769ef4f6a4724fe4b5fcfe12fce0721e60b4ad060fa9e67d5d12c02445"
+    "descriptionKey": "resources.pack.language_contents",
+    "archiveBytes": 91955200,
+    "archiveSha256": "a61fc98621d9dee495c7024fb40685b2860d4683dce5d126c7ca55145da86b3f"
+  },
+  {
+    "packId": "typologue-corpus-ko",
+    "packKind": "corpus",
+    "revision": 38,
+    "language": "ko",
+    "descriptionKey": "resources.pack.corpus_contents",
+    "archiveBytes": 20480,
+    "archiveSha256": "b09b4d9a0db7fb5b65a95e26eff04d3762aed1c2145e9c70a8fb5c8802a73c91"
   }
 ]

@@ -253,7 +253,22 @@ try {
     const destination = join(artifacts, `${config.productName}_${config.version}_${arch}-${frontend}.${extension}`);
     mkdirSync(artifacts, {recursive: true});
     if (simulator) rmSync(destination, {recursive: true, force: true});
-    cpSync(source, destination, {recursive: simulator, verbatimSymlinks: true});
+    if (!simulator && !existsSync(source)) {
+      const appBundle = [
+        join(project, 'build', arch, `${config.productName}.xcarchive/Products/Applications/${config.productName}.app`),
+        join(project, 'build', `${arch}-${profile}.xcarchive/Products/Applications/${config.productName}.app`),
+        join(project, 'build', `${config.productName}.xcarchive/Products/Applications/${config.productName}.app`),
+        join(project, 'build', arch, `${config.productName}.app`),
+      ].find((candidate) => existsSync(candidate));
+      if (!appBundle) throw new Error(`Missing iOS archive output: ${source}`);
+      const payloadStage = mkdtempSync(join(temporary, 'ipa-'));
+      mkdirSync(join(payloadStage, 'Payload'), {recursive: true});
+      cpSync(appBundle, join(payloadStage, 'Payload', `${config.productName}.app`), {recursive: true, verbatimSymlinks: true});
+      rmSync(destination, {force: true});
+      run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', 'Payload', destination], payloadStage);
+    } else {
+      cpSync(source, destination, {recursive: simulator, verbatimSymlinks: true});
+    }
     process.stdout.write(`Artifacts: ${artifacts}\n`);
   } else if (browser) {
     run('cargo', browserPlan.args, join(app, 'src-tauri'));

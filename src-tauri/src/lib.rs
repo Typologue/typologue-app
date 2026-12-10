@@ -543,8 +543,12 @@ impl Application {
         platform: Arc<dyn platform::Platform>,
     ) -> Result<Self> {
         let resource_startup = resource_install::releases::Startup::bundled(pack);
-        let pack = Pack::open(pack)?;
-        Self::open_loaded(resource_startup, pack, data, platform)
+        let loaded = if resource_startup.packs.is_empty() {
+            Pack::open(pack)?
+        } else {
+            Pack::open_many(&resource_startup.packs)?
+        };
+        Self::open_loaded(resource_startup, loaded, data, platform)
     }
 
     fn open_optional_with_platform(
@@ -555,6 +559,20 @@ impl Application {
         let root = pack.map_or_else(|| data.join("packless"), Path::to_path_buf);
         let resource_startup = resource_install::releases::Startup::bundled(&root);
         let loaded = Pack::open_or_empty(&root)?;
+        Self::open_loaded(resource_startup, loaded, data, platform)
+    }
+
+    #[cfg(feature = "desktop-shell")]
+    fn open_startup_with_platform(
+        resource_startup: resource_install::releases::Startup,
+        data: &Path,
+        platform: Arc<dyn platform::Platform>,
+    ) -> Result<Self> {
+        let loaded = if resource_startup.packs.is_empty() {
+            Pack::empty(resource_startup.pack.clone())?
+        } else {
+            Pack::open_many(&resource_startup.packs)?
+        };
         Self::open_loaded(resource_startup, loaded, data, platform)
     }
 
@@ -1424,7 +1442,7 @@ impl Application {
             .units
             .get(index)
             .ok_or_else(|| Failure::invalid("invalid lookup address"))?;
-        let db = self.pack.dictionary()?;
+        let db = self.pack.dictionary_for(&track.target)?;
         let mut lookup =
             review::WordLookup::new(&db, track, self.pack.levels(), self.pack.grammar_catalogs())?;
         let korean_predicates = lookup.korean_predicates(sentence)?;
@@ -2172,8 +2190,7 @@ mod shell {
             )))]
             let platform = Arc::clone(&current.platform);
             let mut next =
-                Application::open_with_platform(&startup.pack, &current.data_root, platform)?;
-            next.resource_startup = startup;
+                Application::open_startup_with_platform(startup, &current.data_root, platform)?;
             next.mobile_cache_root
                 .clone_from(&current.mobile_cache_root);
             if let Err(error) = std::mem::replace(&mut *current, next).shutdown() {
@@ -2258,16 +2275,19 @@ mod shell {
             .unwrap_or_else(|| data.join("bundled-pack"));
         #[cfg(target_os = "android")]
         let platform = host.platform(&data);
-        let open = |pack: &std::path::Path| {
-            let opt = pack.join("manifest.json").is_file().then_some(pack);
+        let open_startup = |startup: Startup| {
             #[cfg(target_os = "android")]
-            return Application::open_optional_with_platform(opt, &data, Arc::clone(&platform));
+            return Application::open_startup_with_platform(startup, &data, Arc::clone(&platform));
             #[cfg(not(target_os = "android"))]
-            return Application::open_optional(opt, &data);
+            return Application::open_startup_with_platform(
+                startup,
+                &data,
+                Arc::from(super::platform::create(&data)),
+            );
         };
         use super::resource_install::releases::Startup;
         let forced = std::env::var_os("TYPOLOGUE_PACK_DIR").map(PathBuf::from);
-        let mut startup = match Startup::discover(&data, &bootstrap, forced.as_deref()) {
+        let startup = match Startup::discover(&data, &bootstrap, forced.as_deref()) {
             Ok(item) => item,
             Err(error) if forced.is_none() => {
                 eprintln!("load active language pack: {error}");
@@ -2275,31 +2295,26 @@ mod shell {
             }
             Err(error) => return Err(error),
         };
-        let opened = open(&startup.pack).or_else(|error| {
-            if !startup.installed() {
+        let was_installed = startup.installed();
+        let opened = open_startup(startup).or_else(|error| {
+            if !was_installed {
                 return Err(error);
             }
             eprintln!("load active language pack: {error}");
-            startup = Startup::bundled(&bootstrap);
-            open(&startup.pack)
+            open_startup(Startup::bundled(&bootstrap))
         });
         #[cfg(target_os = "android")]
         let opened = opened.or_else(|error| {
-            if forced.is_some()
-                || bundled_android_pack.as_ref() != Some(&startup.pack)
-                || error.code != "invalid_pack"
-            {
+            if forced.is_some() || bundled_android_pack.is_none() || error.code != "invalid_pack" {
                 return Err(error);
             }
-            eprintln!("restore the bundled Android starter pack: {error}");
+            eprintln!("restore the bundled Android language pack: {error}");
             let Some(restored) = host.prepare_pack(true)? else {
                 return Err(error);
             };
-            startup = Startup::bundled(&restored);
-            open(&startup.pack)
+            open_startup(Startup::bundled(&restored))
         });
         let mut application = opened?;
-        application.resource_startup = startup;
         #[cfg(any(target_os = "android", target_os = "ios"))]
         match app.path().app_cache_dir() {
             Ok(cache) => {
@@ -2346,7 +2361,29 @@ pub(crate) fn optional_starter_pack() -> Option<PathBuf> {
     let root = std::env::var_os("TYPOLOGUE_TEST_PACK")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources"));
-    pack::Pack::discover_in(&root, Some("typologue-starter"), Some("starter"))
+    let builds = root.join("language-packs/builds");
+    if builds.is_dir() && !pack::Pack::discover_all_in(&builds).is_empty() {
+        return Some(builds);
+    }
+    if root.is_dir() && !pack::Pack::discover_all_in(&root).is_empty() {
+        return Some(root);
+    }
+    None
+}
+
+#[cfg(test)]
+pub(crate) fn optional_single_corpus_pack() -> Option<PathBuf> {
+    let root = optional_starter_pack()?;
+    if root.join("manifest.json").is_file() {
+        return Some(root);
+    }
+    let packs = pack::Pack::discover_all_in(&root);
+    packs
+        .iter()
+        .find(|dir| dir.file_name().and_then(|n| n.to_str()) == Some("typologue-corpus-ja"))
+        .or_else(|| packs.iter().find(|dir| dir.join("lessons.json").is_file()))
+        .or_else(|| packs.first())
+        .cloned()
 }
 
 #[cfg(feature = "desktop-shell")]

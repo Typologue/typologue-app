@@ -88,10 +88,6 @@ export function readingGroup(unit: Unit, options: ReadingOptions) {
   const group = unit.readingFragments;
   const shownRomaji = romaji && group ? group.map((fragment) => fragment.romaji).join(" ") : romaji;
   const whole = {text: unit.text, kana: reading ?? "", romaji: shownRomaji ?? ""};
-  const typed = typing?.typed ?? "";
-  const [next = "", ...remaining] = Array.from(typing?.hint.slice(typed.length) ?? "");
-  const hint = typing?.hint ? `<span class="hint"><span class="hint-done">${escape(typed)}</span><span
-      class="hint-next">${escape(next)}</span>${escape(remaining.join(""))}</span>` : "";
   const presentation = typing ? "" : ' aria-hidden="true"';
 
   function draw(fragment: ReadingFragment, className: string, first: boolean, last: boolean) {
@@ -110,7 +106,6 @@ export function readingGroup(unit: Unit, options: ReadingOptions) {
         <span class="reading-kana"${presentation}>${escape(fragment.kana)}</span>
         ${base}
       </span></span>
-      ${typing ? `<span class="reading-keyline">${first ? hint : ""}</span>` : ""}
     </span>`;
   }
 
@@ -138,20 +133,6 @@ function fitLine(line: HTMLElement) {
     const viewport = group.querySelector<HTMLElement>(".reading-whole .reading-core-window")!;
     if (mode === "scroll") viewport.tabIndex = 0;
     else viewport.removeAttribute("tabindex");
-  }
-  const visibleRows = ".reading-group:not([data-wrap=split]) .reading-whole .reading-keyline, " +
-    ".reading-group[data-wrap=split] .reading-fragment .reading-keyline";
-  for (const row of line.querySelectorAll<HTMLElement>(visibleRows)) {
-    const next = row.querySelector<HTMLElement>(".hint-next");
-    if (!next || row.scrollWidth <= row.clientWidth) {
-      row.removeAttribute("tabindex");
-      continue;
-    }
-    row.tabIndex = 0;
-    const region = row.getBoundingClientRect();
-    const letter = next.getBoundingClientRect();
-    if (letter.right > region.right) row.scrollLeft += letter.right - region.right;
-    else if (letter.left < region.left) row.scrollLeft -= region.left - letter.left;
   }
 }
 

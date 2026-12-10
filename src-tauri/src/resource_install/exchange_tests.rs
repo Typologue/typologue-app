@@ -701,7 +701,7 @@ fn exchange_receipt_replays_exact_result_after_reopen_and_later_selection() {
     let release = active(&root).unwrap().unwrap();
     drop(transfers);
     fs::rename(&source, root.join("moved.typopack")).unwrap();
-    fs::remove_file(root.join(ACTIVE)).unwrap();
+    clear_active(&root).unwrap();
 
     let reopened = Application::open(&release, &root).unwrap();
     for operation in ["getResourceImportResult", "commitResourceImport"] {
@@ -735,7 +735,7 @@ fn exchange_intent_recovers_selection_and_interrupted_source_outcome() {
     let release = active(&root).unwrap().unwrap();
     let paths = pack_paths(&release).unwrap();
     let directory = root.join(DIRECTORY);
-    fs::remove_file(root.join(ACTIVE)).unwrap();
+    clear_active(&root).unwrap();
     let pending = journal::Pending {
         selection: paths.key,
         fingerprint: paths.fingerprint,
@@ -793,7 +793,7 @@ fn exchange_intent_recovers_selection_and_interrupted_source_outcome() {
     assert!(source.is_file());
 
     // A crash between storing the result and clearing the intent leaves both records.
-    fs::remove_file(root.join(ACTIVE)).unwrap();
+    clear_active(&root).unwrap();
     {
         let _gate = releases::registry_lock(&root).unwrap();
         journal::begin(&directory, &pending).unwrap();

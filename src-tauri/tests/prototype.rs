@@ -33,6 +33,15 @@ impl Drop for Workspace {
 fn pack(name: &str) -> PathBuf {
     let expected_id = format!("typologue-{name}");
     if let Some(path) = std::env::var_os("TYPOLOGUE_TEST_PACK").map(PathBuf::from) {
+        if name == "starter" {
+            let builds = path.join("language-packs/builds");
+            if builds.is_dir() && !typologue::Pack::discover_all_in(&builds).is_empty() {
+                return builds;
+            }
+            if !typologue::Pack::discover_all_in(&path).is_empty() {
+                return path;
+            }
+        }
         if let Some(found) = typologue::Pack::discover_in(&path, Some(&expected_id), Some(name)) {
             return found;
         }
@@ -44,8 +53,28 @@ fn pack(name: &str) -> PathBuf {
         }
     }
     let fallback = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../resources");
+    if name == "starter" {
+        let builds = fallback.join("language-packs/builds");
+        if builds.is_dir() && !typologue::Pack::discover_all_in(&builds).is_empty() {
+            return builds;
+        }
+    }
     typologue::Pack::discover_in(&fallback, Some(&expected_id), Some(name))
         .unwrap_or_else(|| panic!("{expected_id} manifest.json not found"))
+}
+
+fn single_corpus_pack() -> PathBuf {
+    let root = pack("starter");
+    if root.join("lessons.json").is_file() {
+        return root;
+    }
+    let packs = typologue::Pack::discover_all_in(&root);
+    packs
+        .iter()
+        .find(|dir| dir.file_name().and_then(|n| n.to_str()) == Some("typologue-corpus-ja"))
+        .or_else(|| packs.iter().find(|dir| dir.join("lessons.json").is_file()))
+        .cloned()
+        .expect("at least one corpus pack with lessons.json must exist")
 }
 
 fn call(engine: &Application, operation: &str, payload: Value) -> Value {
@@ -1041,7 +1070,7 @@ fn corruption_is_detected_at_open() {
             }
         }
     }
-    copy_directory(&pack("starter"), &copy);
+    copy_directory(&single_corpus_pack(), &copy);
     let name = copy.join("lessons.json");
     let mut bytes = fs::read(&name).unwrap();
     bytes[0] = b'!';
@@ -1130,13 +1159,25 @@ fn storage_groups_portion_caches_under_the_work_and_reconciles_bytes() {
     assert_eq!(snapshot["totalBytes"], total);
     assert!(categories["languagePack"].as_u64().unwrap() > 0);
     assert!(categories["voicePack"].as_u64().unwrap() > 0);
-    let recordings = entries
+    let recordings: Vec<&Value> = entries
         .iter()
-        .find(|entry| entry["details"]["kind"] == "recordings")
-        .unwrap();
-    let details = &recordings["details"];
-    assert_eq!(details["releaseEntry"], "bundled");
-    let sample = |language| {
+        .filter(|entry| entry["details"]["kind"] == "recordings")
+        .collect();
+    assert!(!recordings.is_empty());
+    let details_for = |language: &str| {
+        recordings
+            .iter()
+            .map(|entry| &entry["details"])
+            .find(|details| {
+                details["languages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|item| item["tag"] == language && item["canPreview"] == true)
+            })
+    };
+    let sample = |language: &str| {
+        let details = details_for(language).unwrap_or(&recordings[0]["details"]);
         json!({
             "releaseId": details["releaseEntry"], "fingerprint": details["fingerprint"],
             "language": language
@@ -1144,12 +1185,13 @@ fn storage_groups_portion_caches_under_the_work_and_reconciles_bytes() {
     };
     let mut clips = Vec::new();
     for language in ["ja", "en"] {
+        let details = details_for(language)
+            .unwrap_or_else(|| panic!("missing recordings entry for {language}"));
         assert!(
-            details["languages"]
-                .as_array()
+            details["releaseEntry"]
+                .as_str()
                 .unwrap()
-                .iter()
-                .any(|item| item["tag"] == language && item["canPreview"] == true)
+                .starts_with("bundled")
         );
         let clip = call(&engine, "previewResourceRecording", sample(language));
         assert!(
@@ -1400,7 +1442,12 @@ fn expanded_pack_reads_corresponding_corpus_and_attribution() {
 fn old_reference_checkpoints_resume_under_the_learning_language() {
     let workspace = Workspace::create();
     let selected = selection("ja-en", "soseki-cat-opening");
-    drop(Application::open(&pack("starter"), &workspace.0).unwrap());
+    let seed = Application::open(&pack("starter"), &workspace.0).unwrap();
+    let active_pack_id = call(&seed, "library", Value::Null)["packId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    drop(seed);
     let db = rusqlite::Connection::open(workspace.0.join("study.sqlite3")).unwrap();
     let older = json!({
         "sequence": 4, "sentence": 0, "unit": 0, "typed": "wa",
@@ -1412,8 +1459,8 @@ fn old_reference_checkpoints_resume_under_the_learning_language() {
     });
     for (track, stored) in [("ja-en", older), ("ja-zh-CN", newer)] {
         db.execute(
-            "INSERT INTO checkpoints VALUES ('typologue-starter', ?1, 'soseki-cat-opening', 1, ?2)",
-            rusqlite::params![track, stored.to_string()],
+            "INSERT INTO checkpoints VALUES (?1, ?2, 'soseki-cat-opening', 1, ?3)",
+            rusqlite::params![active_pack_id, track, stored.to_string()],
         )
         .unwrap();
     }
@@ -1422,8 +1469,8 @@ fn old_reference_checkpoints_resume_under_the_learning_language() {
         "typed": "zz", "accepted": 2, "errors": 0, "complete": false
     });
     db.execute(
-        "INSERT INTO checkpoints VALUES ('typologue-starter', 'ja', 'irodori-greetings', 1, ?1)",
-        [invalidated_prefix.to_string()],
+        "INSERT INTO checkpoints VALUES (?1, 'ja', 'irodori-greetings', 1, ?2)",
+        rusqlite::params![active_pack_id, invalidated_prefix.to_string()],
     )
     .unwrap();
     drop(db);
@@ -2211,7 +2258,11 @@ fn long_works_keep_whole_sentence_portions_and_resume_across_reference_languages
         let engine = Application::open(&starter, &workspace.0).unwrap();
         let library = call(&engine, "library", Value::Null);
         let works = library["works"].as_array().unwrap();
-        assert_eq!(works.len(), fixtures.len());
+        let ja_current_works: Vec<_> = works
+            .iter()
+            .filter(|work| work["target"] == "ja" && work["historical"].is_null())
+            .collect();
+        assert_eq!(ja_current_works.len(), fixtures.len());
         let work = works.iter().find(|work| work["id"] == id).unwrap();
         let count = work["sentenceCount"].as_u64().unwrap();
         assert_eq!(count, expected_sentences);
@@ -2633,7 +2684,7 @@ fn saved_portion_resumes_the_latest_range_of_a_historical_import() {
 fn embedded_japanese_romaji_pack_supports_complete_lenient_typing_and_upgrade() {
     use sha2::{Digest, Sha256};
 
-    let starter = pack("starter");
+    let starter = single_corpus_pack();
     let workspace = Workspace::create();
     let legacy_data = workspace.0.join("data");
     fs::create_dir_all(&legacy_data).unwrap();

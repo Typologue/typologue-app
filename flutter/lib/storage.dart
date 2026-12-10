@@ -110,7 +110,10 @@ class StorageScreen extends StatelessWidget {
     final release = entry['modelRelease'] ?? entry['release'];
     if (entry['packLanguage'] case final String language) {
       return t('resources.release_name', {
-        'name': packName(language),
+        'name': packName(
+          language,
+          packKind: release['packKind'] as String?,
+        ),
         'revision': release['revision'] as int,
       });
     }
@@ -119,8 +122,12 @@ class StorageScreen extends StatelessWidget {
         : releaseName(object(release), t);
   }
 
-  String packName(String language) =>
-      t('resources.name.language_pack', {'language': languageName(language)});
+  String packName(String language, {String? packKind}) => t(
+    packKind == 'corpus'
+        ? 'resources.name.corpus_pack'
+        : 'resources.name.language_pack',
+    {'language': languageName(language)},
+  );
 
   Widget releaseDetails(Json entry, VoidCallback? update) =>
       ResourceReleaseDetails(
@@ -670,7 +677,10 @@ class StorageScreen extends StatelessWidget {
 
   Widget recommendedPackCard(Json pack) {
     final packId = pack['packId'] as String;
-    final title = packName(pack['language'] as String);
+    final title = packName(
+      pack['language'] as String,
+      packKind: pack['packKind'] as String?,
+    );
     return Card(
       key: ValueKey(packId),
       margin: EdgeInsets.zero,

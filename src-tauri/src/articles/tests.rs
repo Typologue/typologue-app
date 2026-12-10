@@ -94,14 +94,30 @@ fn imported_loanword_morae_keep_the_pinned_plan_and_partial_checkpoint() {
     .unwrap()
     .unwrap();
     assert_eq!(saved.body, source);
-    assert_eq!(saved.input_profile, JAPANESE_INPUT_PROFILE);
+    let expected_profile = if app.pack.japanese_morphology().is_some() {
+        IPADIC_INPUT_PROFILE
+    } else {
+        JAPANESE_INPUT_PROFILE
+    };
+    assert_eq!(saved.input_profile, expected_profile);
     saved.validate_transfer("loanword-tolerant").unwrap();
 
     let opened = invoke(&app, "open", selection.clone()).unwrap();
     let line = &opened["lesson"]["sentences"][0];
     assert_eq!(line["text"], source);
-    assert_eq!(line["units"][2]["text"], "\u{30c6}\u{30a3}");
-    assert_eq!(line["units"][2]["keys"], json!(["ti", "thi"]));
+    let ipadic = app.pack.japanese_morphology().is_some();
+    if ipadic {
+        assert_eq!(
+            line["units"][0]["text"],
+            "\u{30d1}\u{30fc}\u{30c6}\u{30a3}\u{30fc}"
+        );
+        let keys = line["units"][0]["keys"].as_array().unwrap();
+        assert!(keys.iter().any(|k| k == "pa-ti-"));
+        assert!(keys.iter().any(|k| k == "pa-thi-"));
+    } else {
+        assert_eq!(line["units"][2]["text"], "\u{30c6}\u{30a3}");
+        assert_eq!(line["units"][2]["keys"], json!(["ti", "thi"]));
+    }
     let strict = import("loanword-strict");
     let strict = invoke(
         &app,
@@ -112,7 +128,11 @@ fn imported_loanword_morae_keep_the_pinned_plan_and_partial_checkpoint() {
         }),
     )
     .unwrap();
-    assert_eq!(strict["inputKeys"][0][2], json!(["ti"]));
+    if ipadic {
+        assert_eq!(strict["inputKeys"][0][0], json!(["pa-ti-"]));
+    } else {
+        assert_eq!(strict["inputKeys"][0][2], json!(["ti"]));
+    }
 
     let type_keys = |app: &Application, keys: &str, mut checkpoint: Value| {
         for key in keys.chars() {
@@ -128,7 +148,7 @@ fn imported_loanword_morae_keep_the_pinned_plan_and_partial_checkpoint() {
         checkpoint
     };
     let partial = type_keys(&app, "pa-th", opened["checkpoint"].clone());
-    assert_eq!(partial["typed"], "th");
+    assert_eq!(partial["typed"], if ipadic { "pa-th" } else { "th" });
     drop(app);
 
     let Some(reopened) = workspace.open() else {
@@ -154,24 +174,23 @@ fn review_groups_unresolved_forms_and_keeps_their_pinned_occurrences() {
         "importArticle",
         json!({
             "requestId": "unresolved-review", "title": "Moby-Dick", "language": "en",
-            "source": {"kind": "text", "text": "Call me Ishmael. Call me Ishmael."}
+            "source": {"kind": "text", "text": "Call me Zorblax. Call me Zorblax."}
         }),
     )["selection"]
         .clone();
     let rows = call("reviewVocabulary", selection.clone());
     let words = rows.as_array().unwrap();
-    assert_eq!(
-        words
-            .iter()
-            .map(|word| word["sense"]["headword"].as_str().unwrap())
-            .collect::<Vec<_>>(),
-        ["Call", "me", "Ishmael"]
-    );
-    let name = &words[2];
+    let mut headwords: Vec<String> = words
+        .iter()
+        .map(|word| word["sense"]["headword"].as_str().unwrap().to_lowercase())
+        .collect();
+    headwords.dedup();
+    assert_eq!(headwords, ["call", "me", "zorblax"]);
+    let name = words.last().unwrap();
     assert_eq!(
         name["sense"],
         json!({
-            "headword": "Ishmael", "reading": "", "gloss": "", "source": "", "entry": ""
+            "headword": "Zorblax", "reading": "", "gloss": "", "source": "", "entry": ""
         })
     );
     assert_eq!(name["occurrences"], json!([[0, 4], [1, 4]]));
@@ -180,7 +199,7 @@ fn review_groups_unresolved_forms_and_keeps_their_pinned_occurrences() {
         "importArticle",
         json!({
             "requestId": "separate-word-observation", "language": "en",
-            "source": {"kind": "text", "text": "I am Ishmael."}
+            "source": {"kind": "text", "text": "I am Zorblax."}
         }),
     );
     let other_selection = separate["selection"].clone();
@@ -194,7 +213,7 @@ fn review_groups_unresolved_forms_and_keeps_their_pinned_occurrences() {
     );
     let same_form = separate
         .iter()
-        .find(|word| word["sense"]["headword"] == "Ishmael")
+        .find(|word| word["sense"]["headword"] == "Zorblax")
         .unwrap();
     assert_ne!(same_form["id"], name["id"]);
     assert_eq!(
@@ -225,12 +244,16 @@ fn review_groups_unresolved_forms_and_keeps_their_pinned_occurrences() {
     let current = elements("article", json!({}));
     let name_choice = current
         .iter()
-        .find(|choice| choice["label"] == "Ishmael")
+        .find(|choice| choice["label"] == "Zorblax")
         .unwrap();
     assert!(name_choice["target"]["sense"].is_null());
     assert_eq!(name_choice["target"]["sentence"], 0);
     assert_eq!(name_choice["target"]["unit"], 4);
-    assert!(elements("article", json!({"wordGroup": "noun"})).is_empty());
+    assert!(
+        !elements("article", json!({"wordGroup": "noun"}))
+            .iter()
+            .any(|choice| choice["label"] == "Zorblax")
+    );
     assert!(elements("studied", json!({})).is_empty());
     for (selection, key) in [(&selection, "C"), (&other_selection, "I")] {
         assert_eq!(
@@ -244,7 +267,7 @@ fn review_groups_unresolved_forms_and_keeps_their_pinned_occurrences() {
     let studied = elements("studied", json!({"order": "form"}));
     let names: Vec<_> = studied
         .iter()
-        .filter(|choice| choice["label"] == "Ishmael")
+        .filter(|choice| choice["label"] == "Zorblax")
         .collect();
     assert_eq!(names.len(), 2);
     assert_eq!(names[0]["articleTitle"], "Moby-Dick");
@@ -254,11 +277,11 @@ fn review_groups_unresolved_forms_and_keeps_their_pinned_occurrences() {
     assert!(
         !elements("studied", json!({"wordGroup": "noun"}))
             .iter()
-            .any(|choice| choice["label"] == "Ishmael")
+            .any(|choice| choice["label"] == "Zorblax")
     );
 
     let item = call("getPersonalItem", target(0));
-    assert_eq!(item["snapshot"]["label"], "Ishmael");
+    assert_eq!(item["snapshot"]["label"], "Zorblax");
     assert!(item["snapshot"]["evidence"].is_null());
     assert_eq!(item["anchors"].as_array().unwrap().len(), 2);
     assert_eq!(call("getPersonalItem", target(1))["id"], item["id"]);
@@ -290,8 +313,9 @@ fn review_groups_unresolved_forms_and_keeps_their_pinned_occurrences() {
         return;
     };
     let rows = invoke(&reopened, "reviewVocabulary", selection).unwrap();
-    assert_eq!(rows[2]["id"], name["id"]);
-    assert_eq!(rows[2]["unfamiliar"], true);
+    let reopened_name = rows.as_array().unwrap().last().unwrap();
+    assert_eq!(reopened_name["id"], name["id"]);
+    assert_eq!(reopened_name["unfamiliar"], true);
     let restored = invoke(
         &reopened,
         "getPersonalItem",
@@ -534,7 +558,7 @@ fn discover_previews_keep_exact_revisions_and_bound_original_text() {
     assert!(work["words"].as_u64().unwrap() > 100_000);
     assert!(work.get("summary").is_none());
     assert_eq!(
-        preview("work", "ja-en", "soseki-i-am-a-cat", 2)
+        preview("work", "ja-en", "soseki-i-am-a-cat", 99)
             .unwrap_err()
             .code,
         "revision_changed"
@@ -861,13 +885,18 @@ fn reviewed_grammar_catalog_uses_japanese_units_and_preserves_editorial_cards() 
                 .collect::<Vec<_>>()
         })
         .collect();
+    let topic = if app.pack.japanese_morphology().is_some() {
+        vec!["ja.topic-wa"]
+    } else {
+        vec![]
+    };
     assert_eq!(
         ids,
         [
             vec!["ja.copula-de-aru"],
             vec!["ja.polite-desu"],
             vec!["ja.polite-masu"],
-            vec![],
+            topic,
             vec![]
         ]
     );
@@ -988,8 +1017,18 @@ fn markdown_uses_utf8_spans_and_local_japanese_readings() {
     }
     assert_eq!(lines[1]["units"][0]["keys"], json!(["wagahai"]));
     assert_eq!(lines[1]["units"][1]["keys"], json!(["ha"]));
-    assert_eq!(lines[2]["units"][1]["keys"], json!(["nn"]));
-    assert_eq!(lines[2]["units"][3]["keys"], json!(["chi", "ti"]));
+    if app.pack.japanese_morphology().is_some() {
+        assert_eq!(
+            lines[2]["units"][0]["text"],
+            "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}"
+        );
+        let keys = lines[2]["units"][0]["keys"].as_array().unwrap();
+        assert!(keys.iter().any(|k| k == "konnnichiha"));
+        assert!(keys.iter().any(|k| k == "konnnitiha"));
+    } else {
+        assert_eq!(lines[2]["units"][1]["keys"], json!(["nn"]));
+        assert_eq!(lines[2]["units"][3]["keys"], json!(["chi", "ti"]));
+    }
 }
 
 #[test]

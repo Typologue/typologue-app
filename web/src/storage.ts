@@ -188,7 +188,7 @@ export function storageView(
   }
   if (isResource) {
     const recommended = (snapshot.recommendedPacks ?? []).map((pack) => {
-      const title = languagePackName(pack.language, t);
+      const title = languagePackName(pack.language, t, pack.packKind);
       return `<li class="card"><div><strong class="resource-name">${escape(title)}</strong>
         <span>${escape(t(pack.descriptionKey))}</span>
         <span>${escape(t("resources.size.published", {size: size(pack.archiveBytes)}))}</span></div>
@@ -339,12 +339,13 @@ function runtimeDetail(entry: StorageEntry, tools: ViewTools,
     ${managedType && action ? `<div class="resource-detail-actions">${action}</div>` : ""}</div>`;
 }
 
-function languagePackName(language: string, t: ViewTools["t"]) {
-  return t("resources.name.language_pack", {language: t(`language.name.${language === "zh-CN" ? "zh" : language}`)});
+function languagePackName(language: string, t: ViewTools["t"], packKind?: "language" | "corpus") {
+  const key = packKind === "corpus" ? "resources.name.corpus_pack" : "resources.name.language_pack";
+  return t(key, {language: t(`language.name.${language === "zh-CN" ? "zh" : language}`)});
 }
 
 function releaseName(entry: StorageEntry, t: ViewTools["t"]) {
-  const name = entry.packLanguage ? languagePackName(entry.packLanguage, t) : entry.release!.packId;
+  const name = entry.packLanguage ? languagePackName(entry.packLanguage, t, entry.release?.packKind) : entry.release!.packId;
   return t("resources.release_name", {name, revision: entry.release!.revision});
 }
 

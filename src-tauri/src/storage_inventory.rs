@@ -76,6 +76,8 @@ struct Entry {
 #[serde(rename_all = "camelCase")]
 struct RecommendedPack {
     pack_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pack_kind: Option<String>,
     revision: u32,
     language: String,
     description_key: String,

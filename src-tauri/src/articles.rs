@@ -597,7 +597,7 @@ impl ImportRequest {
         }
         let extraction_profile = content.extraction.profile(!source_ruby.is_empty());
         let dictionary = if track.target == "ja" {
-            Some(app.pack.dictionary()?)
+            Some(app.pack.dictionary_for("ja")?)
         } else {
             None
         };

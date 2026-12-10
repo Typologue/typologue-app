@@ -91,7 +91,12 @@ fn remote_import_pins_exact_source_units_and_rejects_a_truncated_passage() {
     )
     .unwrap()
     .unwrap();
-    assert_eq!(fallback.input_profile, JAPANESE_INPUT_PROFILE);
+    let expected_profile = if app.pack.japanese_morphology().is_some() {
+        IPADIC_INPUT_PROFILE
+    } else {
+        JAPANESE_INPUT_PROFILE
+    };
+    assert_eq!(fallback.input_profile, expected_profile);
     assert_eq!(fallback.lesson.sentences[0].speaker, None);
     assert_eq!(fallback.lesson.sentences[0].text, source);
     config["fallbackToLocal"] = false.into();

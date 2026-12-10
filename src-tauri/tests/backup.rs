@@ -21,8 +21,23 @@ impl Profile {
         let root = std::env::var_os("TYPOLOGUE_TEST_PACK")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../resources"));
-        typologue::Pack::discover_in(&root, Some("typologue-starter"), Some("starter"))
-            .expect("starter pack manifest.json not found under TYPOLOGUE_TEST_PACK")
+        let builds = root.join("language-packs/builds");
+        if builds.is_dir() && !typologue::Pack::discover_all_in(&builds).is_empty() {
+            return builds;
+        }
+        if !typologue::Pack::discover_all_in(&root).is_empty() {
+            return root;
+        }
+        panic!("no language or corpus pack manifest.json found under TYPOLOGUE_TEST_PACK")
+    }
+
+    fn single_pack_by_id(pack_id: &str) -> PathBuf {
+        let root = Self::starter_pack();
+        if root.join("manifest.json").is_file() {
+            return root;
+        }
+        typologue::Pack::discover_in(&root, Some(pack_id), None)
+            .unwrap_or_else(|| panic!("{pack_id} manifest.json not found under {}", root.display()))
     }
 
     fn open(&self) -> Application {
@@ -430,7 +445,7 @@ fn backup_skips_large_disposable_cache_before_copying_portable_rows() {
 fn bundled_work_update_keeps_pinned_portion_and_portable_history() {
     let source = Profile::create("work-before-revision");
     let pack_fixture = Profile::create("multi-revision-pack");
-    let original_pack = Profile::starter_pack();
+    let original_pack = Profile::single_pack_by_id("typologue-corpus-ja");
     let upgraded_pack = &pack_fixture.0;
     let work = "soseki-i-am-a-cat";
     let track = "ja-zh-CN";
@@ -441,7 +456,7 @@ fn bundled_work_update_keeps_pinned_portion_and_portable_history() {
         request["end"] = json!(2);
         call(app, "beginWorkPortion", request)
     };
-    let app = source.open();
+    let app = Application::open(&original_pack, &source.0).unwrap();
     let earlier = accept(&app, 1);
     let first = call(&app, "open", earlier.clone());
     let partial = call(
@@ -457,6 +472,7 @@ fn bundled_work_update_keeps_pinned_portion_and_portable_history() {
     let mut manifest: Value =
         serde_json::from_slice(&fs::read(original_pack.join("manifest.json")).unwrap()).unwrap();
     manifest["revision"] = json!(manifest["revision"].as_u64().unwrap() + 1);
+    let mut next_revision = 2u64;
     for payload in manifest["files"].as_array_mut().unwrap() {
         let path = payload["path"].as_str().unwrap();
         let output = upgraded_pack.join(path);
@@ -467,12 +483,19 @@ fn bundled_work_update_keeps_pinned_portion_and_portable_history() {
         }
         let mut works: Vec<Value> =
             serde_json::from_slice(&fs::read(original_pack.join(path)).unwrap()).unwrap();
+        next_revision = works
+            .iter()
+            .filter(|entry| entry["id"] == work)
+            .filter_map(|entry| entry["revision"].as_u64())
+            .max()
+            .unwrap()
+            + 1;
         let mut revised = works
             .iter()
-            .find(|entry| entry["id"] == work)
+            .find(|entry| entry["id"] == work && entry["revision"] == 1)
             .unwrap()
             .clone();
-        revised["revision"] = json!(2);
+        revised["revision"] = json!(next_revision);
         // The reading alignment for the two characters in the authored opening.
         revised["sentences"][0]["units"].as_array_mut().unwrap().splice(0..1, [
             json!({"text": "\u{543e}", "reading": "\u{308f}\u{304c}", "romaji": "waga", "keys": ["waga"]}),
@@ -493,11 +516,9 @@ fn bundled_work_update_keeps_pinned_portion_and_portable_history() {
     let app = Application::open(upgraded_pack, &source.0).unwrap();
     let library = call(&app, "library", Value::Null);
     let works = library["works"].as_array().unwrap();
-    assert!(
-        works
-            .iter()
-            .any(|row| row["id"] == work && row["revision"] == 2 && row["historical"].is_null())
-    );
+    assert!(works.iter().any(|row| row["id"] == work
+        && row["revision"] == next_revision
+        && row["historical"].is_null()));
     assert!(
         works
             .iter()
@@ -525,12 +546,12 @@ fn bundled_work_update_keeps_pinned_portion_and_portable_history() {
             .filter(|row| row["articleId"] == work)
             .map(|row| row["revision"].as_u64().unwrap())
             .collect::<Vec<_>>(),
-        [2]
+        [next_revision]
     );
     let preview = call(&app, "workPreview", address(1));
     assert_eq!(preview["work"]["historical"], true);
 
-    let later = accept(&app, 2);
+    let later = accept(&app, next_revision);
     assert_eq!(earlier["lessonId"], later["lessonId"]);
     let later_run = call(&app, "open", later.clone());
     assert_ne!(later_run["planId"], first["planId"]);
@@ -1413,7 +1434,7 @@ fn unencountered_dictionary_word_survives_portable_backup_and_cleanup() {
     assert_eq!(notes["items"][0]["notes"], item["notes"]);
     drop(reopened);
 
-    let starter = Profile::starter_pack();
+    let starter = Profile::single_pack_by_id("typologue-lang-ja");
     let reduced_pack = destination.0.join("reduced-dictionary");
     let mut manifest: Value =
         serde_json::from_slice(&fs::read(starter.join("manifest.json")).unwrap()).unwrap();

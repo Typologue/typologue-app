@@ -328,16 +328,88 @@ jobs:
       - name: Checkout app repository
         uses: actions/checkout@v4
 
-      - name: Select pinned Xcode (${{ env.XCODE_VERSION }})
+      - name: Select Xcode with matching iOS platform
         run: |
-          if [ -d "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer" ]; then
-            sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          SELECTED_DEV="$(
+            XCODE_VERSION="${XCODE_VERSION}" /usr/bin/python3 - <<'PY'
+          import glob, json, os, re, subprocess, sys
+
+          def version_key(path):
+              m = re.search(r"Xcode_([0-9]+(?:\.[0-9]+)*)", path)
+              nums = tuple(int(p) for p in m.group(1).split(".")) if m else ()
+              is_beta = "beta" in os.path.basename(path).lower()
+              return (0 if is_beta else 1, nums)
+
+          def run_capture(cmd, env=None):
+              return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+          pinned = f"/Applications/Xcode_{os.environ.get('XCODE_VERSION', '')}.app/Contents/Developer"
+          default = "/Applications/Xcode.app/Contents/Developer"
+          others = [
+              f"{p}/Contents/Developer"
+              for p in sorted(glob.glob("/Applications/Xcode_*.app"), key=version_key, reverse=True)
+          ]
+          candidates = []
+          seen = set()
+          for path in [pinned, default, *others]:
+              if os.path.isdir(path):
+                  real = os.path.realpath(path)
+                  if real not in seen:
+                      seen.add(real)
+                      candidates.append(path)
+
+          def has_matching_runtime(dev):
+              env = {**os.environ, "DEVELOPER_DIR": dev}
+              sdk = run_capture(["xcrun", "--sdk", "iphoneos", "--show-sdk-version"], env=env)
+              if sdk.returncode != 0 or not sdk.stdout.strip():
+                  return False
+              target = tuple(sdk.stdout.strip().split(".")[:2])
+              rt = run_capture(["xcrun", "simctl", "list", "runtimes", "--json"], env=env)
+              if rt.returncode != 0:
+                  return False
+              data = json.loads(rt.stdout)
+              for item in data.get("runtimes", []):
+                  if not item.get("isAvailable"):
+                      continue
+                  name = str(item.get("name", ""))
+                  platform = str(item.get("platform", ""))
+                  if platform != "iOS" and not name.startswith("iOS "):
+                      continue
+                  if tuple(str(item.get("version", "")).split(".")[:2]) == target:
+                      return True
+              return False
+
+          for dev in candidates:
+              if has_matching_runtime(dev):
+                  print(f"MATCH:{dev}")
+                  sys.exit(0)
+          if candidates:
+              print(f"FALLBACK:{candidates[0]}")
+          PY
+          )"
+          MATCHED_RUNTIME=0
+          case "$SELECTED_DEV" in
+            MATCH:*)
+              MATCHED_RUNTIME=1
+              SELECTED_DEV="${SELECTED_DEV#MATCH:}"
+              ;;
+            FALLBACK:*)
+              SELECTED_DEV="${SELECTED_DEV#FALLBACK:}"
+              ;;
+          esac
+          if [ -n "$SELECTED_DEV" ]; then
+            echo "Selecting Xcode developer directory: $SELECTED_DEV"
+            sudo xcode-select -s "$SELECTED_DEV"
           fi
           sudo xcodebuild -runFirstLaunch
-          xcodebuild -version
-          if ! xcrun simctl list runtimes --json | grep -q '"name"[[:space:]]*:[[:space:]]*"iOS'; then
+          if [ "$MATCHED_RUNTIME" -ne 1 ]; then
+            echo "No preinstalled Xcode matched an available iOS runtime; downloading iOS platform..."
             xcodebuild -downloadPlatform iOS
+            sudo xcodebuild -runFirstLaunch
           fi
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcrun simctl list runtimes
 
       - name: Install pinned iOS host tools
         env:
@@ -385,6 +457,27 @@ jobs:
 
       - name: Initialize Tauri iOS project
         run: npm run tauri -- ios init --ci --skip-targets-install
+
+      - name: Verify iOS archive destination
+        run: |
+          has_ios_device_destination() {
+            printf '%s\n' "$1" | awk '
+              /Available destinations/ { avail=1; next }
+              /Ineligible destinations/ { avail=0; next }
+              avail && /platform:iOS,/ && /name:Any iOS Device/ && !/error:/ { found=1 }
+              END { exit(found ? 0 : 1) }
+            '
+          }
+          DESTINATIONS="$(xcodebuild -project src-tauri/gen/apple/typologue.xcodeproj -scheme typologue_iOS -showdestinations 2>&1 || true)"
+          printf '%s\n' "$DESTINATIONS"
+          if ! has_ios_device_destination "$DESTINATIONS"; then
+            echo "Generic iOS device destination is not yet eligible; downloading iOS platform..."
+            xcodebuild -downloadPlatform iOS
+            sudo xcodebuild -runFirstLaunch
+            DESTINATIONS="$(xcodebuild -project src-tauri/gen/apple/typologue.xcodeproj -scheme typologue_iOS -showdestinations 2>&1 || true)"
+            printf '%s\n' "$DESTINATIONS"
+            has_ios_device_destination "$DESTINATIONS"
+          fi
 
       - name: Build unsigned iOS ARM64 IPA
         env:

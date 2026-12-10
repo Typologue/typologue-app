@@ -142,7 +142,7 @@ export TYPOLOGUE_ANDROID_TRANSLATION_ROOT="$PWD/artifacts/mobile-translation/and
 npm run build -- web --android --debug
 ```
 
-For an x86-64 emulator, build the archive for `x86_64-linux-android` and pass `TYPOLOGUE_ANDROID_TARGET=x86_64` to the APK build. The same archive works with the Flutter build. On the device, open **Resources**, select **Import resource**, and pick a compatible local `.tar` from Files. Confirm the direction and size, then choose **Restart and use model** to reload Typologue in place. The model appears under Resources and Storage Management. Build without `TYPOLOGUE_ANDROID_TRANSLATION_ROOT` for the starter pack's authored and corpus translations. [Portable model archive example](#desktop-dedicated-sentence-translation)
+For an x86-64 emulator, build the archive for `x86_64-linux-android` and pass `TYPOLOGUE_ANDROID_TARGET=x86_64` to the APK build. The same archive works with the Flutter build. On the device, open **Resources**, select **Import resource**, and pick a compatible local `.tar` from Files. Confirm the direction and size, then choose **Restart and use model** to reload Typologue in place. The model appears under Resources and Storage Management. Build without `TYPOLOGUE_ANDROID_TRANSLATION_ROOT` for the corpus pack's authored and corpus translations. [Portable model archive example](#desktop-dedicated-sentence-translation)
 
 The [mobile offline neural speech setup](#mobile-offline-neural-speech) builds a separate runtime for managed voice archives.
 
