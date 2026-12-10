@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {flutterCommand} from './build-platform.mjs';
@@ -65,5 +65,12 @@ if (!starterPack) {
 }
 run('cargo', cargoTestArgs, app, starterPack ? {...process.env, TYPOLOGUE_TEST_PACK: starterPack} : process.env);
 run(process.execPath, [join(app, 'node_modules/typescript/bin/tsc'), '--project', 'web/tsconfig.json']);
+const flutterRoot = join(app, 'flutter');
+const flutterLocales = join(flutterRoot, 'assets/i18n');
+mkdirSync(flutterLocales, {recursive: true});
+for (const locale of ['en', 'zh-CN']) {
+  cpSync(join(app, `shared/i18n/${locale}.json`), join(flutterLocales, `${locale}.json`));
+}
+cpSync(join(app, 'shared/kanji/kanjivg-components.json'), join(flutterRoot, 'assets/kanji-components.json'));
 const flutter = flutterCommand(process.platform, process.env.TYPOLOGUE_FLUTTER || 'flutter', process.env.PATH);
-run(flutter.executable, [...flutter.args, 'analyze'], join(app, 'flutter'), {...process.env, ...flutter.env});
+run(flutter.executable, [...flutter.args, 'analyze'], flutterRoot, {...process.env, ...flutter.env});

@@ -24,7 +24,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / "app"
 TOOLS = APP / "artifacts/browser-test-tools"
-DEFAULT_OUT = REPO / "docs/screenshots"
+DEFAULT_OUT = REPO / "docs/content/screenshots"
 
 sys.path[:0] = [str(APP / "scripts")]
 from smoke_linux import Browser, available_port, flutter_click, scroll_overview_to_end, tab_to, wait_for
