@@ -205,7 +205,10 @@ fn choose_mobile_resource(
     let Some((filename, original)) = selected else {
         return Ok(None);
     };
-    if models && super::mobile_filename_matches(&filename, ".tar") {
+    if models
+        && (super::mobile_filename_matches(&filename, ".tar")
+            || super::mobile_filename_matches(&filename, ".gguf"))
+    {
         app.resource_transfers
             .stage_private_model(
                 &app.data_root,
@@ -221,7 +224,7 @@ fn choose_mobile_resource(
             .stage_private_copy(&copy.0, &filename, expected_pack_id, original)
             .map(|preview| Some(ResourcePreview::Pack(preview)))
     } else {
-        Err(Failure::invalid("select a .tar model companion archive"))
+        Err(Failure::invalid("select a .tar or .gguf model resource"))
     }
 }
 

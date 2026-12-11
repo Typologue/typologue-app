@@ -487,6 +487,48 @@ pub fn weights(file: &mut File, length: u64) -> Result<()> {
     Ok(())
 }
 
+pub fn standalone_weights(file: &mut File, length: u64) -> Result<()> {
+    let invalid = || Failure::pack("model weights are not a supported GGUF file");
+    if length < 48 {
+        return Err(invalid());
+    }
+    let mut header = [0; 24];
+    file.read_exact(&mut header).map_err(Failure::pack)?;
+    let tensors = u64le(&header, 8);
+    let metadata = u64le(&header, 16);
+    let min_bytes = tensors
+        .checked_mul(24)
+        .and_then(|value| value.checked_add(24))
+        .and_then(|value| {
+            metadata
+                .checked_mul(13)
+                .and_then(|meta| value.checked_add(meta))
+        });
+    if &header[..4] != b"GGUF"
+        || !matches!(u32le(&header, 4), 2 | 3)
+        || !(1..=65_536).contains(&tensors)
+        || !(1..=65_536).contains(&metadata)
+        || min_bytes.is_none_or(|min| min >= length)
+    {
+        return Err(invalid());
+    }
+    // Accept any valid llama.cpp GGUF v2/v3 architecture regardless of metadata key order.
+    let mut key_len_bytes = [0; 8];
+    file.read_exact(&mut key_len_bytes).map_err(Failure::pack)?;
+    let key_len = u64le(&key_len_bytes, 0);
+    if !(1..=256).contains(&key_len) || 24 + 8 + key_len + 4 > length {
+        return Err(invalid());
+    }
+    let mut key_and_type = vec![0; key_len as usize + 4];
+    file.read_exact(&mut key_and_type).map_err(Failure::pack)?;
+    let key = &key_and_type[..key_len as usize];
+    let value_type = u32le(&key_and_type, key_len as usize);
+    if !key.iter().all(|byte| matches!(byte, 0x21..=0x7e)) || value_type > 12 {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn retain_child_lease(command: &mut std::process::Command, lease: &File) {
     use std::os::{fd::AsRawFd, unix::process::CommandExt};

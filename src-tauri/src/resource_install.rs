@@ -241,20 +241,8 @@ impl Transfers {
             {
                 return Err(Failure::invalid("select a language model GGUF file"));
             }
-            let filename = path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or_else(|| Failure::invalid("invalid model filename"))?;
-            let installed = inference::install_gguf_file(root, path, filename)?;
-            let token = new_token()?;
-            let preview = inference::Preview::from_installed(&token, filename, &installed);
-            let mut phase = self.phase.lock().map_err(Failure::storage)?;
-            *phase = Some(Phase::Installed(
-                token,
-                false,
-                ResourceInstalled::Model(installed),
-            ));
-            return Ok(ResourcePreview::Model(preview));
+            let staged = inference::Staged::open_gguf(root, path, expected_kind)?;
+            return self.remember_model(staged);
         }
         if extension.is_some_and(|value| value.eq_ignore_ascii_case("tar")) {
             if expected_pack_id.is_some() || expected_kind == Some(Kind::LanguagePack) {
@@ -332,17 +320,26 @@ impl Transfers {
         expected_variant: Option<&str>,
         original: Option<ResourceOriginal>,
     ) -> Result<ResourcePreview> {
-        if !mobile_filename_matches(filename, ".tar") {
-            return Err(Failure::invalid("select a .tar model companion archive"));
-        }
-        let staged = inference::Staged::open_archive(
-            root,
-            self.open_private_copy(path)?,
-            filename,
-            expected_kind,
-            expected_variant,
-            original,
-        )?;
+        let staged = if mobile_filename_matches(filename, ".gguf") {
+            inference::Staged::open_gguf_archive(
+                root,
+                self.open_private_copy(path)?,
+                filename,
+                expected_kind,
+                original,
+            )?
+        } else if mobile_filename_matches(filename, ".tar") {
+            inference::Staged::open_archive(
+                root,
+                self.open_private_copy(path)?,
+                filename,
+                expected_kind,
+                expected_variant,
+                original,
+            )?
+        } else {
+            return Err(Failure::invalid("select a .tar or .gguf model resource"));
+        };
         self.remember_model(staged)
     }
 
@@ -1587,5 +1584,96 @@ mod tests {
         output.write_all(&[0; 1024]).unwrap();
         assert!(Transfers::default().stage(&path).is_err());
         assert!(active(&root).unwrap().is_none());
+    }
+
+    #[test]
+    fn standalone_gguf_stages_preview_commits_and_appears_in_inventory() {
+        fn minimal_gguf(arch: &[u8]) -> Vec<u8> {
+            let mut gguf = Vec::new();
+            gguf.extend_from_slice(b"GGUF");
+            gguf.extend_from_slice(&3u32.to_le_bytes());
+            gguf.extend_from_slice(&1u64.to_le_bytes());
+            gguf.extend_from_slice(&1u64.to_le_bytes());
+            gguf.extend_from_slice(&(20u64).to_le_bytes());
+            gguf.extend_from_slice(b"general.architecture");
+            gguf.extend_from_slice(&8u32.to_le_bytes());
+            gguf.extend_from_slice(&(arch.len() as u64).to_le_bytes());
+            gguf.extend_from_slice(arch);
+            gguf.extend_from_slice(&[0u8; 64]);
+            gguf
+        }
+
+        let root =
+            std::env::temp_dir().join(format!("typologue-gguf-test-{}", new_token().unwrap()));
+        fs::create_dir(&root).unwrap();
+        let _cleanup = Staging(Some(root.clone()));
+
+        let path = root.join("qwen2.5-1.5b-instruct-q4_k_m.gguf");
+        fs::write(&path, minimal_gguf(b"qwen2")).unwrap();
+
+        let transfers = Transfers::default();
+        let preview = match transfers
+            .stage_resource(&root, &path, None, None, None)
+            .unwrap()
+        {
+            ResourcePreview::Model(preview) => preview,
+            ResourcePreview::Pack(_) => panic!("expected model preview"),
+        };
+        // Staging a .gguf must NOT install before commit!
+        assert!(inference::inventory(&root, None).unwrap().is_empty());
+
+        let installed = match transfers
+            .commit(
+                &root,
+                inference::Running::default(),
+                Commit {
+                    token: preview.token,
+                    delete_original: false,
+                },
+            )
+            .unwrap()
+        {
+            ResourceInstalled::Model(installed) => installed,
+            ResourceInstalled::Pack(_) => panic!("expected installed model"),
+        };
+        assert_eq!(installed.title, "Qwen2.5-1.5B");
+        assert_eq!(installed.kind, Kind::LanguageModel);
+
+        // Also verify arbitrary llama.cpp GGUF architectures and uppercase/spaced filenames work.
+        let other = root.join("Gemma-2-2B (1).GGUF");
+        fs::write(&other, minimal_gguf(b"gemma2")).unwrap();
+        let preview2 = match transfers
+            .stage_resource(&root, &other, None, None, None)
+            .unwrap()
+        {
+            ResourcePreview::Model(preview) => preview,
+            ResourcePreview::Pack(_) => panic!("expected model preview"),
+        };
+        let installed2 = match transfers
+            .commit(
+                &root,
+                inference::Running::default(),
+                Commit {
+                    token: preview2.token,
+                    delete_original: false,
+                },
+            )
+            .unwrap()
+        {
+            ResourceInstalled::Model(installed) => installed,
+            ResourceInstalled::Pack(_) => panic!("expected installed model"),
+        };
+        assert_eq!(installed2.title, "Gemma-2-2B--1");
+
+        let inv = inference::inventory(&root, None).unwrap();
+        assert_eq!(inv.len(), 2);
+        assert!(
+            inv.iter()
+                .any(|entry| entry.release.title == "Qwen2.5-1.5B")
+        );
+        assert!(
+            inv.iter()
+                .any(|entry| entry.release.title == "Gemma-2-2B--1" && entry.release.selected)
+        );
     }
 }

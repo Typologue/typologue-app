@@ -302,21 +302,34 @@ pub fn local_runner_configured(data: &Path) -> bool {
     false
 }
 
+fn sanitize_gguf_filename(filename: &str) -> Result<String> {
+    let base = filename.rsplit(['/', '\\']).next().unwrap_or_default();
+    if base.len() < 6 || !base[base.len() - 5..].eq_ignore_ascii_case(".gguf") {
+        return Err(Failure::invalid("invalid GGUF model filename"));
+    }
+    let raw_stem = &base[..base.len() - 5];
+    let mut stem = String::with_capacity(raw_stem.len().min(95));
+    for ch in raw_stem.chars() {
+        let mapped = if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+            ch
+        } else {
+            '-'
+        };
+        if stem.len() < 95 {
+            stem.push(mapped);
+        }
+    }
+    let stem = stem.trim_start_matches('.').trim_matches('-');
+    if stem.is_empty() {
+        return Err(Failure::invalid("invalid GGUF model filename"));
+    }
+    Ok(format!("{stem}.gguf"))
+}
+
 pub(crate) fn install_gguf_file(root: &Path, source: &Path, filename: &str) -> Result<Installed> {
     let family = INFERENCE_FAMILY;
     family.require_host()?;
-    let safe_name = filename
-        .rsplit(['/', '\\'])
-        .next()
-        .filter(|name| {
-            (6..=100).contains(&name.len())
-                && name.ends_with(".gguf")
-                && name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
-                && !name.starts_with('.')
-        })
-        .ok_or_else(|| Failure::invalid("invalid GGUF model filename"))?;
+    let safe_name = sanitize_gguf_filename(filename)?;
 
     let mut file = File::open(source).map_err(Failure::storage)?;
     let length = file.metadata().map_err(Failure::storage)?.len();
@@ -325,7 +338,7 @@ pub(crate) fn install_gguf_file(root: &Path, source: &Path, filename: &str) -> R
             "GGUF model file is outside the supported size range",
         ));
     }
-    compatibility::weights(&mut file, length)?;
+    compatibility::standalone_weights(&mut file, length)?;
 
     let registry = Registry::open(root, family)?;
     let temporary = registry.directory.join(format!(".stage-{}", new_token()?));
@@ -522,27 +535,6 @@ pub struct Preview {
     includes_executable: Option<bool>,
 }
 
-impl Preview {
-    pub(super) fn from_installed(token: &str, filename: &str, installed: &Installed) -> Self {
-        Self {
-            kind: installed.kind,
-            token: token.to_owned(),
-            filename: filename.to_owned(),
-            source_bytes: installed.installed_bytes,
-            estimated_installed_bytes: installed.installed_bytes,
-            can_delete_original: false,
-            original_removal: None,
-            title: installed.title.clone(),
-            fingerprint: installed.fingerprint.clone(),
-            existing_release: installed.already_installed,
-            direction: installed.direction.clone(),
-            language: installed.language.clone(),
-            runner_configured: installed.runner_configured,
-            includes_executable: Some(false),
-        }
-    }
-}
-
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Installed {
@@ -565,6 +557,7 @@ pub struct Installed {
 pub(super) struct Staged {
     pub(super) preview: Preview,
     family: Family,
+    standalone_gguf: Option<String>,
     archive: SourceArchive,
     identity: Metadata,
     archive_signature: [u8; 32],
@@ -572,12 +565,7 @@ pub(super) struct Staged {
 }
 
 impl Staged {
-    pub(super) fn open(
-        root: &Path,
-        path: &Path,
-        expected_kind: Option<Kind>,
-        expected_variant: Option<&str>,
-    ) -> Result<Self> {
+    fn open_file(path: &Path) -> Result<(File, String)> {
         let mut options = OpenOptions::new();
         options.read(true);
         #[cfg(target_os = "linux")]
@@ -610,14 +598,98 @@ impl Staged {
             .file_name()
             .and_then(|name| name.to_str())
             .ok_or_else(|| Failure::invalid("invalid archive filename"))?;
+        Ok((archive, filename.to_owned()))
+    }
+
+    pub(super) fn open(
+        root: &Path,
+        path: &Path,
+        expected_kind: Option<Kind>,
+        expected_variant: Option<&str>,
+    ) -> Result<Self> {
+        let (archive, filename) = Self::open_file(path)?;
         Self::open_archive(
             root,
             SourceArchive::linked(archive, path),
-            filename,
+            &filename,
             expected_kind,
             expected_variant,
             None,
         )
+    }
+
+    pub(super) fn open_gguf(root: &Path, path: &Path, expected_kind: Option<Kind>) -> Result<Self> {
+        let (archive, filename) = Self::open_file(path)?;
+        Self::open_gguf_archive(
+            root,
+            SourceArchive::linked(archive, path),
+            &filename,
+            expected_kind,
+            None,
+        )
+    }
+
+    pub(super) fn open_gguf_archive(
+        root: &Path,
+        mut archive: SourceArchive,
+        filename: &str,
+        expected_kind: Option<Kind>,
+        original: Option<ResourceOriginal>,
+    ) -> Result<Self> {
+        let family = INFERENCE_FAMILY;
+        if Family::from_kind(expected_kind).is_some_and(|expected| expected != family) {
+            return Err(Failure::new(
+                "resource_wrong_model",
+                false,
+                "select the requested model archive",
+            ));
+        }
+        family.require_host()?;
+        let safe_name = sanitize_gguf_filename(filename)?;
+        let identity = archive.file.metadata().map_err(Failure::storage)?;
+        let source_bytes = identity.len();
+        if !identity.is_file() || !(4..=MAX_ARCHIVE).contains(&source_bytes) {
+            return Err(Failure::invalid(
+                "GGUF model file is outside the supported size range",
+            ));
+        }
+        compatibility::standalone_weights(&mut archive.file, source_bytes)?;
+        let notice_text = format!("Typologue GGUF language model v1\nWeights file {safe_name}\n");
+        let (title, _) = family.notice(&notice_text)?;
+        let path = archive.path.as_deref();
+        verify_source(path, &archive.file, &identity)?;
+        let original = original.or_else(|| {
+            path.and_then(|path| {
+                super::original::OriginalArchive::prepare(path, &archive.file, &identity)
+            })
+            .map(ResourceOriginal::Local)
+        });
+        let can_delete_original = original.is_some();
+        let preview = Preview {
+            kind: family.kind(),
+            token: new_token()?,
+            filename: safe_name.to_owned(),
+            title,
+            existing_release: false,
+            language: None,
+            direction: None,
+            runner_configured: Some(local_runner_configured(root)),
+            includes_executable: Some(false),
+            fingerprint: String::new(),
+            source_bytes,
+            estimated_installed_bytes: source_bytes + notice_text.len() as u64 + 160,
+            can_delete_original,
+            original_removal: original.as_ref().and_then(ResourceOriginal::removal),
+        };
+        Ok(Self {
+            preview,
+            family,
+            standalone_gguf: Some(safe_name.to_owned()),
+            archive,
+            identity,
+            archive_signature: [0u8; 32],
+            original,
+        })
     }
 
     pub(super) fn open_archive(
@@ -691,6 +763,7 @@ impl Staged {
         Ok(Self {
             preview,
             family,
+            standalone_gguf: None,
             archive,
             identity,
             archive_signature: reviewed.archive_signature,
@@ -725,28 +798,78 @@ impl Staged {
         if family.is_inference() {
             private_directory(&temporary.join("licenses"))?;
         }
-        let completed = scan(
-            family,
-            &mut self.archive.file,
-            self.identity.len(),
-            Some(&temporary),
-            Some(work),
-        )
-        .map_err(|error| {
-            if matches!(error.code, "invalid_pack" | "resource_incompatible") {
-                changed()
-            } else {
-                error
+        let completed = if let Some(safe_name) = self.standalone_gguf.as_deref() {
+            let length = self.identity.len();
+            self.archive
+                .file
+                .seek(SeekFrom::Start(0))
+                .map_err(Failure::storage)?;
+            let mut source = super::progress::Reader::new(
+                Read::by_ref(&mut self.archive.file).take(length),
+                Some(work),
+                0,
+            );
+            let model_out = open_output(&temporary.join(MODEL), false)?;
+            let mut writer = io::BufWriter::new(model_out);
+            let model_hash = digest(&mut source, Some(&mut writer), length)?;
+            writer.flush().map_err(Failure::storage)?;
+            writer.get_ref().sync_all().map_err(Failure::storage)?;
+            work.advance(super::Stage::Verifying)?;
+            self.verify_source()?;
+
+            let notice_text =
+                format!("Typologue GGUF language model v1\nWeights file {safe_name}\n");
+            let (title, _) = family.notice(&notice_text)?;
+            let notice_hash = format!("{:x}", Sha256::digest(notice_text.as_bytes()));
+            {
+                let mut out = open_output(&temporary.join(NOTICE), false)?;
+                out.write_all(notice_text.as_bytes())
+                    .map_err(Failure::storage)?;
+                out.sync_all().map_err(Failure::storage)?;
             }
-        })?;
-        work.advance(super::Stage::Verifying)?;
-        self.verify_source()?;
-        if completed.fingerprint != self.preview.fingerprint
-            || completed.bytes != self.preview.estimated_installed_bytes
-            || completed.archive_signature != self.archive_signature
-        {
-            return Err(changed());
-        }
+            let mut sums = BTreeMap::new();
+            sums.insert(NOTICE, notice_hash.clone());
+            sums.insert(MODEL, model_hash.clone());
+            let sums_text = format!("{notice_hash}  {NOTICE}\n{model_hash}  {MODEL}\n");
+            {
+                let mut out = open_output(&temporary.join(SUMS), false)?;
+                out.write_all(sums_text.as_bytes())
+                    .map_err(Failure::storage)?;
+                out.sync_all().map_err(Failure::storage)?;
+            }
+            let fp = fingerprint(family, &sums);
+            Scan {
+                title,
+                direction: None,
+                fingerprint: fp,
+                bytes: length + notice_text.len() as u64 + sums_text.len() as u64,
+                archive_signature: [0u8; 32],
+            }
+        } else {
+            let completed = scan(
+                family,
+                &mut self.archive.file,
+                self.identity.len(),
+                Some(&temporary),
+                Some(work),
+            )
+            .map_err(|error| {
+                if matches!(error.code, "invalid_pack" | "resource_incompatible") {
+                    changed()
+                } else {
+                    error
+                }
+            })?;
+            work.advance(super::Stage::Verifying)?;
+            self.verify_source()?;
+            if completed.fingerprint != self.preview.fingerprint
+                || completed.bytes != self.preview.estimated_installed_bytes
+                || completed.archive_signature != self.archive_signature
+            {
+                return Err(changed());
+            }
+            completed
+        };
         if family == Family::Translation {
             translation::verify_source_tag(&temporary)?;
         }

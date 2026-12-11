@@ -121,7 +121,10 @@ class MobileHost(private val activity: Activity) : Plugin(activity) {
                         maxBytes in 1..(8L * 1024 * 1024 * 1024))
                     buildList {
                         if (args.getBoolean("packs")) add(".typopack")
-                        if (args.getBoolean("translationModels")) add(".tar")
+                        if (args.getBoolean("translationModels")) {
+                            add(".tar")
+                            add(".gguf")
+                        }
                     }.also { require(it.isNotEmpty()) }
                 } else {
                     require(directory.parentFile == cache && directory.name.startsWith("typologue-backup-") &&

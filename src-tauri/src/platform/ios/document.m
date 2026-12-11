@@ -202,12 +202,17 @@ void typologue_ios_open_document(void *controller, uint32_t resourceTypes,
     }
     if ((resourceTypes & TranslationModel) != 0) {
         // The dedicated TAR constant requires iOS 18.
-        UTType *type = [UTType typeWithFilenameExtension:@"tar" conformingToType:UTTypeArchive];
-        if (type == nil) {
+        UTType *tarType = [UTType typeWithFilenameExtension:@"tar" conformingToType:UTTypeArchive];
+        if (tarType == nil) {
             complete(context, -1, NULL, NULL);
             return;
         }
-        [types addObject:type];
+        [types addObject:tarType];
+        UTType *ggufType = [UTType typeWithIdentifier:@"org.typologue.desktop.gguf-model"];
+        if (ggufType == nil) {
+            ggufType = [UTType typeWithFilenameExtension:@"gguf" conformingToType:UTTypeData];
+        }
+        if (ggufType != nil) [types addObject:ggufType];
     }
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
         initForOpeningContentTypes:types asCopy:NO];

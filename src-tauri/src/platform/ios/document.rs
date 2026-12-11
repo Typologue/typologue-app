@@ -168,7 +168,9 @@ pub(crate) fn choose_resource(
             .and_then(OsStr::to_str)
             .ok_or_else(|| Failure::invalid("invalid archive filename"))?;
         if !(packs && mobile_filename_matches(filename, ".typopack")
-            || translation_models && mobile_filename_matches(filename, ".tar"))
+            || translation_models
+                && (mobile_filename_matches(filename, ".tar")
+                    || mobile_filename_matches(filename, ".gguf")))
         {
             return Err(Failure::invalid("select a supported resource archive"));
         }

@@ -185,3 +185,18 @@ test('Linux desktop entrypoint disables WebKitGTK DMABUF renderer by default whe
   assert.match(mainRs, /var_os\("WEBKIT_DISABLE_DMABUF_RENDERER"\)\.is_none\(\)/);
   assert.match(mainRs, /set_var\("WEBKIT_DISABLE_DMABUF_RENDERER",\s*"1"\)/);
 });
+
+test('resource file pickers accept .gguf alongside .typopack and .tar across desktop, Android, and iOS', () => {
+  const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const dialog = read('../src-tauri/src/resource_install/dialog.rs');
+  assert.match(dialog, /&?\["typopack", "tar", "gguf"\]/);
+  assert.match(dialog, /mobile_filename_matches\(&filename, "\.gguf"\)/);
+  const androidHost = read('../src-tauri/gen/android/app/src/main/java/org/typologue/desktop/MobileHost.kt');
+  assert.match(androidHost, /add\("\.gguf"\)/);
+  const iosDocRs = read('../src-tauri/src/platform/ios/document.rs');
+  assert.match(iosDocRs, /mobile_filename_matches\(filename, "\.gguf"\)/);
+  const iosDocM = read('../src-tauri/src/platform/ios/document.m');
+  assert.match(iosDocM, /org\.typologue\.desktop\.gguf-model/);
+  const iosPlist = read('../src-tauri/Info.ios.plist');
+  assert.match(iosPlist, /<string>gguf<\/string>/);
+});
