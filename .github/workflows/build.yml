@@ -84,6 +84,27 @@ jobs:
         working-directory: flutter
         run: flutter pub get
 
+      - name: Verify release tag matches app version manifests
+        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true && inputs.release_tag != '')
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tag = (process.env.RELEASE_TAG || "").trim();
+            const normalized = tag.replace(/^v/, "");
+            if (!/^\d+\.\d+\.\d+$/.test(normalized)) {
+              console.error(`Release tag "${tag}" must be a numeric MAJOR.MINOR.PATCH version (e.g. v0.1.0).`);
+              process.exit(1);
+            }
+            const tauri = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8")).version;
+            if (tauri !== normalized) {
+              console.error(`Release tag "${tag}" (${normalized}) does not match src-tauri/tauri.conf.json version "${tauri}".`);
+              process.exit(1);
+            }
+            console.log(`Release tag ${tag} matches app version ${tauri}.`);
+          '
+
       - name: Run standalone test suite
         run: npm test
 

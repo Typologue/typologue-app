@@ -148,3 +148,24 @@ test('iOS build script packages unsigned xcarchive fallback when IPA is not dire
   assert.match(buildScript, /\.xcarchive\/Products\/Applications\//);
   assert.match(buildScript, /run\('ditto',\s*\['-c', '-k', '--sequesterRsrc', '--keepParent', 'Payload', destination\]/);
 });
+
+test('all app packaging manifests and lockfiles declare the same strict numeric version', () => {
+  const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const tauriVersion = JSON.parse(read('../src-tauri/tauri.conf.json')).version;
+  const packageJson = JSON.parse(read('../package.json'));
+  const packageLock = JSON.parse(read('../package-lock.json'));
+  const cargoToml = read('../src-tauri/Cargo.toml');
+  const cargoLock = read('../src-tauri/Cargo.lock');
+  const pubspec = read('../flutter/pubspec.yaml');
+
+  assert.match(tauriVersion, /^\d+\.\d+\.\d+$/, 'tauri.conf.json version must be strict numeric MAJOR.MINOR.PATCH');
+  assert.equal(packageJson.version, tauriVersion);
+  assert.equal(packageLock.version, tauriVersion);
+  assert.equal(packageLock.packages?.['']?.version, tauriVersion);
+  assert.match(cargoToml, new RegExp(`^version\\s*=\\s*"${tauriVersion.replaceAll('.', '\\.')}"`, 'm'));
+  assert.match(cargoLock, new RegExp(`name = "typologue"\\r?\\nversion = "${tauriVersion.replaceAll('.', '\\.')}"`, 'm'));
+  assert.match(pubspec, new RegExp(`^version:\\s*${tauriVersion.replaceAll('.', '\\.')}\\s*$`, 'm'));
+
+  const workflow = read('../.github/workflows/build.yml');
+  assert.match(workflow, /Verify release tag matches app version manifests/);
+});
