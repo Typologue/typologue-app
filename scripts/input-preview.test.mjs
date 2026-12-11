@@ -177,6 +177,33 @@ test('matches complete Japanese lenient romaji rules and emits spelling in batch
   assert.equal(hint(plan[0].units[1], ['shoushou'], 'syousy', romajiRules), 'syousyou');
   assert.equal(hint(plan[0].units[2], ['sennpai'], 'sen', romajiRules), 'sennpai');
   assert.equal(hint(plan[0].units[2], ['sennpai'], 'senp', romajiRules), 'senpai');
+
+  // GBoard/Mozc double-n (`nn`), apostrophe (`n'`), `xn`, and cross-unit single-n before consonant
+  const moraicPlan = [{
+    units: [
+      {text: '日本', reading: 'にほん', keys: ['nihon']},
+      {text: '語', reading: 'ご', keys: ['go']},
+      {text: 'すみません', keys: ['sumimasen']},
+    ],
+  }];
+  // GBoard double-n on legacy single-n keys
+  assert.deepEqual(
+    project(cursor(), Array.from('nihonngosumimasenn'), 'ja', 'direct', moraicPlan, undefined, romajiRules),
+    result(1, 0, '', true),
+  );
+  // Cross-unit single-n auto-commit before consonant `g` + apostrophe `n'` at end
+  assert.deepEqual(
+    project(cursor(), Array.from("nihongosumimasen'"), 'ja', 'direct', moraicPlan, undefined, romajiRules),
+    result(1, 0, '', true),
+  );
+  // Cross-unit batch collection records elided single-n spelling cleanly
+  const collected = collect(cursor(), Array.from('nihong'), 'ja', 'direct', moraicPlan, undefined, romajiRules);
+  assert.equal(collected.consumed, 6);
+  assert.equal(collected.batch.completed.length, 1);
+  assert.equal(collected.batch.completed[0].spelling, 'nihon');
+  assert.deepEqual(collected.batch.checkpoint, {sentence: 0, unit: 1, typed: 'g', complete: false});
+  // Hint upgrades legacy single-n final moraic-n to canonical `nn`
+  assert.equal(hint(moraicPlan[0].units[2], ['sumimasen'], '', romajiRules), 'sumimasenn');
 });
 
 test('slidingWindow caps mobile to 6 and desktop to 12 chars with edge opacity fade', () => {

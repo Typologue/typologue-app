@@ -169,3 +169,19 @@ test('all app packaging manifests and lockfiles declare the same strict numeric 
   const workflow = read('../.github/workflows/build.yml');
   assert.match(workflow, /Verify release tag matches app version manifests/);
 });
+
+test('Flutter web bootstrap forces CanvasKit CPU software rasterization without inline scripts', () => {
+  const bootstrap = readFileSync(new URL('../flutter/web/flutter_bootstrap.js', import.meta.url), 'utf8');
+  assert.match(bootstrap, /\{\{flutter_js\}\}/);
+  assert.match(bootstrap, /\{\{flutter_build_config\}\}/);
+  assert.match(bootstrap, /canvasKitForceCpuOnly:\s*true/);
+  const indexHtml = readFileSync(new URL('../flutter/web/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(indexHtml, /<script(?![^>]*\bsrc=)/i);
+});
+
+test('Linux desktop entrypoint disables WebKitGTK DMABUF renderer by default when unset', () => {
+  const mainRs = readFileSync(new URL('../src-tauri/src/main.rs', import.meta.url), 'utf8');
+  assert.match(mainRs, /#\[cfg\(target_os = "linux"\)\]/);
+  assert.match(mainRs, /var_os\("WEBKIT_DISABLE_DMABUF_RENDERER"\)\.is_none\(\)/);
+  assert.match(mainRs, /set_var\("WEBKIT_DISABLE_DMABUF_RENDERER",\s*"1"\)/);
+});

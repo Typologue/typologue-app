@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // The pinned Flutter SDK still ships the Material widgets.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -675,59 +677,6 @@ class StorageScreen extends StatelessWidget {
     ],
   );
 
-  Widget recommendedPackCard(Json pack) {
-    final packId = pack['packId'] as String;
-    final title = packName(
-      pack['language'] as String,
-      packKind: pack['packKind'] as String?,
-    );
-    return Card(
-      key: ValueKey(packId),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(t(pack['descriptionKey'] as String)),
-                  Text(
-                    t('resources.size.published', {
-                      'size': formatBytes(pack['archiveBytes'] as int),
-                    }),
-                  ),
-                ],
-              ),
-            ),
-            if (onImportRecommendation != null) ...[
-              const SizedBox(width: 10),
-              FilledButton.tonal(
-                focusNode: focusRecommendation(packId),
-                onPressed: () => onImportRecommendation!(packId),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(64, 32),
-                  visualDensity: VisualDensity.standard,
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                ),
-                child: Semantics(
-                  label: t('resources.import_named', {'name': title}),
-                  excludeSemantics: true,
-                  child: Text(t('common.import')),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget storageEntryButton({bool details = false}) => OutlinedButton(
     focusNode: focusFor((page: StoragePage.overview, entry: null)),
     onPressed: () => onOpen((page: StoragePage.overview, entry: null)),
@@ -1128,17 +1077,24 @@ class StorageScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 catalogGroup('resources.language_packs', [
-                  for (final item in installed.where(
-                    (item) => item['category'] == 'languagePack',
-                  ))
-                    KeyedSubtree(
-                      key: ValueKey(item['id']),
-                      child: rows([item], manage: true),
-                    ),
-                  for (final pack in objects(
-                    data['recommendedPacks'] ?? const [],
-                  ))
-                    recommendedPackCard(pack),
+                  if (installed
+                      .where((item) => item['category'] == 'languagePack')
+                      .isEmpty)
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(t('resources.no_packs_loaded')),
+                      ),
+                    )
+                  else
+                    for (final item in installed.where(
+                      (item) => item['category'] == 'languagePack',
+                    ))
+                      KeyedSubtree(
+                        key: ValueKey(item['id']),
+                        child: rows([item], manage: true),
+                      ),
                 ]),
                 if (!compact) ...[
                   const SizedBox(height: 14),
@@ -1171,15 +1127,32 @@ class StorageScreen extends StatelessWidget {
                 ],
               ],
             ),
-            catalogGroup('resources.models_and_voices', [
-              for (final item in installed.where(
-                (item) => item['category'] != 'languagePack',
-              ))
-                KeyedSubtree(
-                  key: ValueKey(item['id']),
-                  child: rows([item], manage: true),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                catalogGroup('resources.models_and_voices', [
+                  for (final item in installed.where(
+                    (item) => item['category'] != 'languagePack',
+                  ))
+                    KeyedSubtree(
+                      key: ValueKey(item['id']),
+                      child: rows([item], manage: true),
+                    ),
+                ]),
+                const SizedBox(height: 16),
+                _ModelHubPanel(
+                  t: t,
+                  engine: engine,
+                  installedTitles: {
+                    for (final item in installed.where(
+                      (item) => item['category'] != 'languagePack',
+                    ))
+                      if (item['title'] case final String title) title,
+                  },
+                  onCompleted: onRefresh,
                 ),
-            ]),
+              ],
+            ),
           ),
         if (route == null && attribution != null) ...[
           const SizedBox(height: 16),
@@ -1193,5 +1166,280 @@ class StorageScreen extends StatelessWidget {
             child: content,
           )
         : content;
+  }
+}
+
+class _ModelHubPanel extends StatefulWidget {
+  const _ModelHubPanel({
+    required this.t,
+    required this.engine,
+    required this.installedTitles,
+    required this.onCompleted,
+  });
+
+  final Translate t;
+  final Engine engine;
+  final Set<String> installedTitles;
+  final Future<void> Function() onCompleted;
+
+  @override
+  State<_ModelHubPanel> createState() => _ModelHubPanelState();
+}
+
+class _ModelHubPanelState extends State<_ModelHubPanel> {
+  Json? catalog;
+  Json? activeDownload;
+  String source = 'huggingface';
+  String? error;
+  Timer? pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadCatalog());
+  }
+
+  @override
+  void dispose() {
+    pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadCatalog() async {
+    try {
+      final result = object(await widget.engine.call('listModelHubCatalog'));
+      if (!mounted) return;
+      final dl = result['activeDownload'];
+      setState(() {
+        catalog = result;
+        activeDownload = dl is Map ? object(dl) : null;
+      });
+      final stage = activeDownload?['stage'] as String?;
+      if (stage == 'downloading' || stage == 'verifying') {
+        _schedulePoll();
+      }
+    } catch (_) {}
+  }
+
+  void _schedulePoll() {
+    pollTimer?.cancel();
+    pollTimer = Timer(const Duration(milliseconds: 500), () async {
+      try {
+        final raw = await widget.engine.call('getModelDownloadStatus');
+        if (!mounted) return;
+        final status = raw is Map ? object(raw) : null;
+        setState(() => activeDownload = status);
+        final stage = status?['stage'] as String?;
+        if (stage == 'downloading' || stage == 'verifying') {
+          _schedulePoll();
+        } else if (stage == 'completed') {
+          await widget.onCompleted();
+        }
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _start(String modelId) async {
+    setState(() => error = null);
+    try {
+      final raw = await widget.engine.call('startModelDownload', {
+        'modelId': modelId,
+        'source': source,
+      });
+      if (!mounted) return;
+      setState(() => activeDownload = object(raw));
+      _schedulePoll();
+    } catch (failure) {
+      if (mounted) setState(() => error = '$failure');
+    }
+  }
+
+  Future<void> _cancel() async {
+    pollTimer?.cancel();
+    try {
+      final raw = await widget.engine.call('cancelModelDownload');
+      if (!mounted) return;
+      setState(() => activeDownload = raw is Map ? object(raw) : null);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = catalog;
+    if (data == null) return const SizedBox.shrink();
+    final models = objects(data['models'] ?? const []);
+    if (models.isEmpty) return const SizedBox.shrink();
+    final sources = (data['sources'] as List?)?.cast<String>() ?? const [];
+    final canDownload = data['canDownload'] == true;
+    final runnerReady = data['runnerConfigured'] == true;
+    final t = widget.t;
+    final palette = StudyPalette.of(context);
+    final dl = activeDownload;
+    final stage = dl?['stage'] as String?;
+    final running = stage == 'downloading' || stage == 'verifying';
+    final downloadedBytes = (dl?['downloadedBytes'] as int?) ?? 0;
+    final totalBytes = (dl?['totalBytes'] as int?) ?? 0;
+    final fraction = totalBytes > 0
+        ? (downloadedBytes / totalBytes).clamp(0.0, 1.0)
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Text(
+              t('resources.hub.title'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final src in sources)
+                  ChoiceChip(
+                    label: Text(t('resources.hub.source_$src')),
+                    selected: source == src,
+                    onSelected: running
+                        ? null
+                        : (_) => setState(() => source = src),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (error != null) ...[
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(error!, style: TextStyle(color: palette.error)),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (dl != null) ...[
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          dl['title'] as String? ?? '',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      Text(switch (stage) {
+                        'downloading' =>
+                          '${t('resources.hub.downloading')} ${formatBytes(downloadedBytes)}${totalBytes > 0 ? ' / ${formatBytes(totalBytes)}' : ''}',
+                        'verifying' => t('resources.hub.verifying'),
+                        'completed' => t('resources.hub.completed'),
+                        'failed' =>
+                          '${t('resources.hub.failed')}${dl['error'] != null ? ': ${dl['error']}' : ''}',
+                        _ => t('common.cancel'),
+                      }),
+                    ],
+                  ),
+                  if (running) ...[
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(value: fraction),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton(
+                        onPressed: _cancel,
+                        child: Text(t('common.cancel')),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        for (final model in models) ...[
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          model['title'] as String,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(t(model['descriptionKey'] as String)),
+                        Text(
+                          t('resources.size.published', {
+                            'size': formatBytes(model['sizeBytes'] as int),
+                          }),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  if (widget.installedTitles.contains(model['title']))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.check_circle,
+                            size: 14,
+                            color: palette.success,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            t('resources.installed'),
+                            style: TextStyle(color: palette.success),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (canDownload)
+                    FilledButton.tonal(
+                      onPressed: running
+                          ? null
+                          : () => _start(model['id'] as String),
+                      child: Text(
+                        t(
+                          running && dl?['modelId'] == model['id']
+                              ? 'resources.hub.downloading'
+                              : 'resources.hub.download',
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        Text(
+          t(
+            runnerReady
+                ? 'resources.hub.runner_ready'
+                : 'resources.hub.runner_missing',
+          ),
+          style: TextStyle(fontSize: 12.5, color: palette.quiet),
+        ),
+      ],
+    );
   }
 }

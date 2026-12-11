@@ -187,19 +187,52 @@ impl Progress {
         }
         let start_sentence = checkpoint.sentence;
         let mut remaining = self.accepted_delta;
-        for completion in &self.completed {
+        for (index, completion) in self.completed.iter().enumerate() {
             if checkpoint.sentence != start_sentence || checkpoint.unit != completion.unit {
                 return Err(invalid_batch());
             }
             let unit = &lesson.sentences[start_sentence].units[checkpoint.unit];
             let profile = checkpoint.profile();
             let keys = profile.keys(unit);
+            let mut single_n_boundary = false;
             let spelling = if let Some(spelling) = completion.spelling.as_deref() {
                 let table = profile
                     .active_romaji(lesson.target, romaji)
                     .ok_or_else(invalid_batch)?;
-                if spelling.len() > MAX_PARTIAL_BYTES || !table.accepts_exact(unit, spelling) {
+                if spelling.len() > MAX_PARTIAL_BYTES {
                     return Err(invalid_batch());
+                }
+                if !table.accepts_exact(unit, spelling) {
+                    let next_unit = lesson.sentences[start_sentence]
+                        .units
+                        .get(checkpoint.unit + 1);
+                    let next_first_char =
+                        if let Some(next_completion) = self.completed.get(index + 1) {
+                            next_completion
+                                .spelling
+                                .as_deref()
+                                .and_then(|s| s.chars().next())
+                                .or_else(|| {
+                                    next_unit.and_then(|next| {
+                                        profile
+                                            .keys(next)
+                                            .get(next_completion.variant)
+                                            .and_then(|s| s.chars().next())
+                                    })
+                                })
+                        } else {
+                            self.checkpoint.typed.chars().next()
+                        };
+                    let valid_elision = table.is_single_n_elision(unit, spelling)
+                        && next_unit.is_some_and(|next| !profile.keys(next).is_empty())
+                        && next_first_char.is_some_and(|ch| {
+                            let mut buf = [0_u8; 4];
+                            table.allows_single_n_before_key(ch.encode_utf8(&mut buf))
+                        });
+                    if !valid_elision {
+                        return Err(invalid_batch());
+                    }
+                    single_n_boundary = true;
                 }
                 spelling
             } else {
@@ -216,7 +249,15 @@ impl Progress {
                 &mut remaining,
                 romaji,
             )?;
-            if !advanced {
+            if single_n_boundary {
+                if advanced || checkpoint.typed != spelling {
+                    return Err(invalid_batch());
+                }
+                checkpoint
+                    .skipped
+                    .remove(&(checkpoint.sentence, checkpoint.unit));
+                checkpoint.finish_unit(lesson);
+            } else if !advanced {
                 return Err(invalid_batch());
             }
         }

@@ -1,4 +1,4 @@
-import type {AnalysisRebuild, AnalysisRebuildTarget, CleanupEstimate, CleanupScope, StorageCategory, StorageEntry, StorageOverview, WorkRange} from "./bridge";
+import type {AnalysisRebuild, AnalysisRebuildTarget, CleanupEstimate, CleanupScope, ModelHubCatalog, ModelHubSource, StorageCategory, StorageEntry, StorageOverview, WorkRange} from "./bridge";
 
 export type StorageRoute = {page: "overview" | "cache" | "detail" | "rebuild"; entry?: string};
 
@@ -73,6 +73,8 @@ export function storageView(
   releaseStatus?: ReleaseStatus,
   canManageModels = false,
   loadFailed = false,
+  modelHub?: ModelHubCatalog,
+  modelHubSource: ModelHubSource = "huggingface",
 ) {
   const {t, escape, button, back, locale} = tools;
   const isResource = !route;
@@ -187,24 +189,64 @@ export function storageView(
       ${actions()}</div>`;
   }
   if (isResource) {
-    const recommended = (snapshot.recommendedPacks ?? []).map((pack) => {
-      const title = languagePackName(pack.language, t, pack.packKind);
-      return `<li class="card"><div><strong class="resource-name">${escape(title)}</strong>
-        <span>${escape(t(pack.descriptionKey))}</span>
-        <span>${escape(t("resources.size.published", {size: size(pack.archiveBytes)}))}</span></div>
-        ${resourceAction ? button("resource-choose", t("common.import"),
-          `class="surface-button resource-recommendation-action" data-pack="${escape(pack.packId)}"
-            data-study-focus="resource-choose:${escape(pack.packId)}" aria-label="${escape(t("resources.import_named", {name: title}))}"`) : ""}
-      </li>`;
-    }).join("");
+    const packs = installed.filter((item) => item.category === "languagePack");
+    const modelsAndVoices = installed.filter((item) => item.category !== "languagePack");
+    const installedModelTitles = new Set(modelsAndVoices.map((item) => item.title ?? ""));
+    const activeDl = modelHub?.activeDownload ?? undefined;
+    const dlRunning = activeDl?.stage === "downloading" || activeDl?.stage === "verifying";
+    const pct = activeDl && activeDl.totalBytes > 0
+      ? Math.min(100, Math.round((activeDl.downloadedBytes / activeDl.totalBytes) * 100))
+      : 0;
+    const hubSection = modelHub?.models?.length ? `<section class="storage-group model-hub-section">
+      <div class="storage-group-heading">
+        <h2>${escape(t("resources.hub.title"))}</h2>
+        <div class="hub-source-switch" role="group" aria-label="${escape(t("resources.hub.source"))}">
+          ${modelHub.sources.map((src) => button(`hub-source-${src}`, t(`resources.hub.source_${src}`),
+            `class="surface-button${modelHubSource === src ? " active-source" : ""}" aria-pressed="${modelHubSource === src}"${dlRunning ? " disabled" : ""}`)).join("")}
+        </div>
+      </div>
+      ${activeDl ? `<div class="card model-download-banner" role="status">
+        <div class="model-download-head">
+          <strong>${escape(activeDl.title)}</strong>
+          <span>${escape(
+            activeDl.stage === "downloading"
+              ? `${t("resources.hub.downloading")} ${size(activeDl.downloadedBytes)}${activeDl.totalBytes > 0 ? ` / ${size(activeDl.totalBytes)} (${pct}%)` : ""}`
+              : activeDl.stage === "verifying" ? t("resources.hub.verifying")
+              : activeDl.stage === "completed" ? t("resources.hub.completed")
+              : activeDl.stage === "failed" ? `${t("resources.hub.failed")}${activeDl.error ? `: ${activeDl.error}` : ""}`
+              : t("common.cancel")
+          )}</span>
+        </div>
+        ${dlRunning ? `<progress value="${pct}" max="100"></progress>
+          <div class="settings-actions">${button("hub-download-cancel", t("common.cancel"), 'class="surface-button"')}</div>` : ""}
+      </div>` : ""}
+      <ul class="storage-rows resource-catalog-items">${modelHub.models.map((model) => {
+        const isInstalled = installedModelTitles.has(model.title);
+        const isDownloading = dlRunning && activeDl?.modelId === model.id;
+        return `<li class="card"><div><strong class="resource-name">${escape(model.title)}</strong>
+          <span>${escape(t(model.descriptionKey))}</span>
+          <span>${escape(t("resources.size.published", {size: size(model.sizeBytes)}))}</span></div>
+          <div class="resource-status">
+            ${isInstalled ? `<span class="resource-install-status">${tools.icon("check")}${escape(t("resources.installed"))}</span>` : ""}
+            ${modelHub.canDownload ? button("hub-download-start", t(isDownloading ? "resources.hub.downloading" : "resources.hub.download"),
+              `class="surface-button" data-model-id="${escape(model.id)}" ${dlRunning ? "disabled" : ""}`) : ""}
+          </div></li>`;
+      }).join("")}</ul>
+      <p class="hub-runner-note">${escape(t(modelHub.runnerConfigured ? "resources.hub.runner_ready" : "resources.hub.runner_missing"))}</p>
+    </section>` : "";
     return `${header}<div class="storage-columns">
       <div class="storage-layout">
-        ${group("resources.language_packs", installed.filter((item) => item.category === "languagePack"), recommended)}
+        <section class="storage-group"><h2>${escape(t("resources.language_packs"))}</h2>
+          ${packs.length ? itemRows(packs, true, false) : `<p class="card storage-empty">${escape(t("resources.no_packs_loaded"))}</p>`}
+        </section>
         ${tools.compact ? "" : `<section class="card resource-storage-summary">
           <div><h2>${escape(t("storage.title"))}</h2><strong>${escape(size(snapshot.totalBytes))}</strong></div>
           ${storageButton("storage.view_details")}</section>`}
       </div>
-      ${group("resources.models_and_voices", installed.filter((item) => item.category !== "languagePack"))}
+      <div class="storage-layout">
+        ${group("resources.models_and_voices", modelsAndVoices)}
+        ${hubSection}
+      </div>
     </div>${attributions}`;
   }
   if (!isOverview) return header;

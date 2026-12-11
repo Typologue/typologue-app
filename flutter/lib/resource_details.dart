@@ -166,6 +166,11 @@ class _ResourceDetailsState extends State<ResourceDetails> {
                           t(file['labelKey'] as String),
                           widget.size(file['sizeBytes'] as int),
                         ),
+                      if (detail['runnerConfigured'] == false)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(t('resources.hub.runner_missing')),
+                        ),
                     ],
                     if (shared || dedicated) ...[
                       Text(

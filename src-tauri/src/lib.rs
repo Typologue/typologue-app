@@ -165,6 +165,10 @@ pub enum Request {
     SelectInferenceRelease(resource_install::inference::ReleaseRequest),
     DeactivateInferenceRelease(resource_install::inference::ReleaseRequest),
     RemoveInferenceRelease(resource_install::inference::ReleaseRequest),
+    ListModelHubCatalog(Option<remote_llm::Empty>),
+    StartModelDownload(resource_install::hub::DownloadRequest),
+    GetModelDownloadStatus(Option<remote_llm::Empty>),
+    CancelModelDownload(Option<remote_llm::Empty>),
     EstimateAnalysisCleanup(analysis_cache::Cleanup),
     TrimArticleAnalysis(analysis_cache::Trim),
     ListAnalysisRebuildTargets(analysis_cache::Scope),
@@ -491,6 +495,7 @@ pub struct Application {
     transfers: backup::Transfers,
     oauth_sessions: remote_llm::oauth::Sessions,
     resource_transfers: resource_install::Transfers,
+    model_downloads: resource_install::hub::Downloader,
     resource_startup: resource_install::releases::Startup,
     storage: Mutex<Connection>,
     note_drafts: Mutex<personal::NoteDrafts>,
@@ -632,6 +637,7 @@ impl Application {
             transfers: backup::Transfers::default(),
             oauth_sessions: remote_llm::oauth::Sessions::default(),
             resource_transfers: resource_install::Transfers::default(),
+            model_downloads: resource_install::hub::Downloader::default(),
             resource_startup,
             storage: Mutex::new(storage),
             note_drafts: Mutex::default(),
@@ -1746,6 +1752,16 @@ impl Application {
             Request::RemoveInferenceRelease(request) => serde_json::to_value(
                 resource_install::inference::remove(&self.data_root, request)?,
             ),
+            Request::ListModelHubCatalog(_) => {
+                serde_json::to_value(self.model_downloads.catalog(&self.data_root))
+            }
+            Request::StartModelDownload(request) => {
+                serde_json::to_value(self.model_downloads.start(&self.data_root, request)?)
+            }
+            Request::GetModelDownloadStatus(_) => {
+                serde_json::to_value(self.model_downloads.status())
+            }
+            Request::CancelModelDownload(_) => serde_json::to_value(self.model_downloads.cancel()),
             Request::EstimateAnalysisCleanup(request) => {
                 serde_json::to_value(analysis_cache::estimate(self, request)?)
             }

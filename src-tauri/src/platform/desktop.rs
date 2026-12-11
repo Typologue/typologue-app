@@ -50,12 +50,18 @@ pub fn create(data: &Path, name: &'static str) -> Box<dyn Platform> {
     };
     let using_managed = managed.is_some();
     let (runner, inference_leases) = if let Some((release, lease)) = managed {
-        let runner = if cfg!(target_os = "linux") {
+        let bundled_runner = if cfg!(target_os = "linux") {
             companion_runner(&release)
         } else {
             release.join(inference::RUNNER)
         };
-        (Some((runner, release.join("model.gguf"))), vec![lease])
+        let resolved_runner = if is_executable(&bundled_runner) {
+            Some(bundled_runner)
+        } else {
+            discover_runner(data, executable.as_deref())
+        };
+        let weights_path = release.join("model.gguf");
+        (resolved_runner.map(|eng| (eng, weights_path)), vec![lease])
     } else {
         let runner = discover(data, executable.as_deref(), completion, weights);
         match runner
@@ -171,6 +177,33 @@ fn companion_runner(inference: &Path) -> PathBuf {
         }
     }
     inference.join(inference::RUNNER)
+}
+
+fn discover_runner(data: &Path, executable: Option<&Path>) -> Option<PathBuf> {
+    let server_name = if cfg!(windows) {
+        "llama-server.exe"
+    } else {
+        "llama-server"
+    };
+    let mut dirs = vec![data.join("inference")];
+    if let Some(parent) = executable.and_then(Path::parent) {
+        dirs.push(parent.join("inference"));
+        dirs.push(parent.to_path_buf());
+    }
+    if let Some(path_var) = env::var_os("PATH") {
+        dirs.extend(env::split_paths(&path_var));
+    }
+    for dir in dirs {
+        let server = dir.join(server_name);
+        if is_executable(&server) {
+            return Some(server);
+        }
+        let completion = companion_runner(&dir);
+        if is_executable(&completion) {
+            return Some(completion);
+        }
+    }
+    None
 }
 
 fn is_executable(path: &Path) -> bool {

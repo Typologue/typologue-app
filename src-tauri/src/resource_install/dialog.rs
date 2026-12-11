@@ -101,9 +101,9 @@ fn choose_desktop_resource(
     );
     let models = model_import_supported(expected_pack_id, expected_kind);
     let extensions: &'static [&'static str] = match (packs, models) {
-        (true, true) => &["typopack", "tar"],
+        (true, true) => &["typopack", "tar", "gguf"],
         (true, false) => &["typopack"],
-        (false, true) => &["tar"],
+        (false, true) => &["tar", "gguf"],
         (false, false) => return Err(Failure::missing("managed model import on this platform")),
     };
     let labels = PickerLabels {

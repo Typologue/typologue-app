@@ -336,6 +336,7 @@ pub struct Pack {
     voices: HashMap<String, PathBuf>,
     japanese_morphology: Option<lindera::segmenter::Segmenter>,
     japanese_romaji: Option<crate::romaji::Table>,
+    has_custom_romaji: bool,
     harness: crate::local_agent::HarnessBundle,
     has_custom_harness: bool,
     grammar_catalogs: Vec<published::Catalog>,
@@ -467,6 +468,7 @@ impl Pack {
             voices: HashMap::new(),
             japanese_morphology: None,
             japanese_romaji: Some(crate::romaji::Table::builtin_default()),
+            has_custom_romaji: false,
             harness: crate::local_agent::HarnessBundle::builtin_default(),
             has_custom_harness: false,
             grammar_catalogs: Vec::new(),
@@ -582,8 +584,9 @@ impl Pack {
             if combined.japanese_morphology.is_none() && pack.japanese_morphology.is_some() {
                 combined.japanese_morphology = pack.japanese_morphology;
             }
-            if pack.japanese_romaji.is_some() {
+            if pack.has_custom_romaji && pack.japanese_romaji.is_some() {
                 combined.japanese_romaji = pack.japanese_romaji;
+                combined.has_custom_romaji = true;
             }
             if !combined.has_custom_harness && pack.has_custom_harness {
                 combined.harness = pack.harness;
@@ -821,6 +824,7 @@ impl Pack {
             .iter()
             .map(|work: &crate::works::Work| (work.lesson.id.clone(), pack_id.clone()))
             .collect();
+        let has_custom_romaji = japanese_romaji.is_some();
         let has_custom_harness = harness.is_some();
         let mut pack = Self {
             root,
@@ -836,7 +840,10 @@ impl Pack {
             translation_dbs,
             voices,
             japanese_morphology,
-            japanese_romaji,
+            japanese_romaji: Some(
+                japanese_romaji.unwrap_or_else(crate::romaji::Table::builtin_default),
+            ),
+            has_custom_romaji,
             harness: harness.unwrap_or_else(crate::local_agent::HarnessBundle::builtin_default),
             has_custom_harness,
             grammar_catalogs,

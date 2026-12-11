@@ -156,21 +156,35 @@ class TypingSequenceWindow {
       var opacity = 1.0;
       if (item.role != TypingKeyRole.next) {
         if (clippedLeft) {
-          if (offset == 0) {
-            opacity = math.min(opacity, 0.24);
-          } else if (offset == 1) {
-            opacity = math.min(opacity, 0.56);
-          } else if (offset == 2 && limit >= 10) {
-            opacity = math.min(opacity, 0.80);
+          if (limit < 10) {
+            if (offset == 0) {
+              opacity = math.min(opacity, 0.32);
+            }
+          } else {
+            if (offset == 0) {
+              opacity = math.min(opacity, 0.24);
+            } else if (offset == 1) {
+              opacity = math.min(opacity, 0.56);
+            } else if (offset == 2) {
+              opacity = math.min(opacity, 0.80);
+            }
           }
         }
         if (clippedRight) {
-          if (distRight == 0) {
-            opacity = math.min(opacity, 0.24);
-          } else if (distRight == 1) {
-            opacity = math.min(opacity, 0.56);
-          } else if (distRight == 2 && limit >= 10) {
-            opacity = math.min(opacity, 0.80);
+          if (limit < 10) {
+            if (distRight == 0) {
+              opacity = math.min(opacity, 0.32);
+            } else if (distRight == 1) {
+              opacity = math.min(opacity, 0.65);
+            }
+          } else {
+            if (distRight == 0) {
+              opacity = math.min(opacity, 0.24);
+            } else if (distRight == 1) {
+              opacity = math.min(opacity, 0.56);
+            } else if (distRight == 2) {
+              opacity = math.min(opacity, 0.80);
+            }
           }
         }
       }
@@ -251,13 +265,14 @@ class FocusTypingStrip extends StatelessWidget {
     final isSpace = item.ch == ' ';
     final text = isSpace ? '\u00b7' : item.ch;
     final isNext = item.role == TypingKeyRole.next;
-    final color = isNext
-        ? palette.accent
-        : isSpace
-        ? palette.ghost
-        : item.role == TypingKeyRole.done
-        ? palette.ink
-        : palette.quiet;
+    final isDone = item.role == TypingKeyRole.done;
+    final color = isNext ? palette.accent : palette.ink;
+    final baseOpacity = isNext
+        ? 1.0
+        : isDone
+        ? (isSpace ? 0.55 : 1.0)
+        : (isSpace ? 0.22 : 0.36);
+    final effectiveOpacity = (item.opacity * baseOpacity).clamp(0.12, 1.0);
     Widget glyph = Text(
       text,
       maxLines: 1,
@@ -268,9 +283,9 @@ class FocusTypingStrip extends StatelessWidget {
         height: 1.15,
         letterSpacing: compact ? 1.2 : 1.8,
         fontWeight: isNext
+            ? FontWeight.w800
+            : isDone
             ? FontWeight.w700
-            : item.role == TypingKeyRole.done
-            ? FontWeight.w600
             : FontWeight.w500,
         color: color,
         decoration: isNext ? TextDecoration.underline : null,
@@ -301,8 +316,8 @@ class FocusTypingStrip extends StatelessWidget {
         child: glyph,
       );
     }
-    if (item.opacity < 0.999) {
-      glyph = Opacity(opacity: item.opacity, child: glyph);
+    if (effectiveOpacity < 0.999) {
+      glyph = Opacity(opacity: effectiveOpacity, child: glyph);
     }
     return glyph;
   }

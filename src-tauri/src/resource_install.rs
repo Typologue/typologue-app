@@ -4,6 +4,7 @@ mod exchange;
 #[cfg(test)]
 #[path = "resource_install/exchange_tests.rs"]
 mod exchange_tests;
+pub mod hub;
 pub mod inference;
 mod journal;
 mod original;
@@ -231,6 +232,30 @@ impl Transfers {
         expected_variant: Option<&str>,
     ) -> Result<ResourcePreview> {
         let extension = path.extension().and_then(|value| value.to_str());
+        if extension.is_some_and(|value| value.eq_ignore_ascii_case("gguf")) {
+            if expected_pack_id.is_some()
+                || matches!(
+                    expected_kind,
+                    Some(Kind::LanguagePack | Kind::TranslationModel | Kind::SpeechModel)
+                )
+            {
+                return Err(Failure::invalid("select a language model GGUF file"));
+            }
+            let filename = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| Failure::invalid("invalid model filename"))?;
+            let installed = inference::install_gguf_file(root, path, filename)?;
+            let token = new_token()?;
+            let preview = inference::Preview::from_installed(&token, filename, &installed);
+            let mut phase = self.phase.lock().map_err(Failure::storage)?;
+            *phase = Some(Phase::Installed(
+                token,
+                false,
+                ResourceInstalled::Model(installed),
+            ));
+            return Ok(ResourcePreview::Model(preview));
+        }
         if extension.is_some_and(|value| value.eq_ignore_ascii_case("tar")) {
             if expected_pack_id.is_some() || expected_kind == Some(Kind::LanguagePack) {
                 return Err(Failure::invalid("select a language pack archive"));

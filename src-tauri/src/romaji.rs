@@ -143,14 +143,74 @@ impl Table {
         Ok(())
     }
 
+    pub(crate) fn effective_keys(&self, unit: &Unit) -> Vec<String> {
+        if unit.keys.is_empty() {
+            return Vec::new();
+        }
+        let ends_with_n = self.unit_ends_with_moraic_n(unit);
+        let mut out = Vec::with_capacity(unit.keys.len());
+        for key in &unit.keys {
+            let normalized = if ends_with_n
+                && key.ends_with('n')
+                && !key.ends_with("nn")
+                && !key.ends_with("xn")
+            {
+                format!("{key}n")
+            } else {
+                key.clone()
+            };
+            if !out.contains(&normalized) {
+                out.push(normalized);
+            }
+        }
+        out
+    }
+
+    pub(crate) fn unit_ends_with_moraic_n(&self, unit: &Unit) -> bool {
+        let moraic_n = self.moraic_n.kana.chars().next();
+        let source = unit.reading.as_deref().unwrap_or(&unit.text);
+        if let Some(kana) = self.normalize_kana(source) {
+            return kana.last().copied() == moraic_n;
+        }
+        if let Some(primary) = unit.keys.first()
+            && let Some(kana) = self.recover_kana_from_romaji(primary)
+        {
+            return kana.last().copied() == moraic_n;
+        }
+        false
+    }
+
+    pub(crate) fn is_single_n_elision(&self, unit: &Unit, typed: &str) -> bool {
+        if typed.is_empty() || !typed.ends_with('n') || !self.unit_ends_with_moraic_n(unit) {
+            return false;
+        }
+        if self.accepts_exact(unit, typed) {
+            return false;
+        }
+        let doubled = format!("{typed}n");
+        self.accepts_exact(unit, &doubled)
+    }
+
+    pub(crate) fn allows_single_n_before_key(&self, key: &str) -> bool {
+        let mut chars = key.chars();
+        let Some(first) = chars.next() else {
+            return false;
+        };
+        chars.next().is_none()
+            && first.is_ascii_lowercase()
+            && !self.moraic_n.single_before_exclude_initials.contains(first)
+    }
+
     pub(crate) fn match_unit(&self, unit: &Unit, candidate: &str) -> MatchOutcome {
-        if let Some(index) = unit.keys.iter().position(|key| key == candidate) {
+        let keys = self.effective_keys(unit);
+        if let Some(index) = keys.iter().position(|key| key == candidate) {
+            let exact_stored = unit.keys.iter().position(|key| key == candidate);
             return MatchOutcome::Complete {
-                variant: Some(index),
+                variant: exact_stored.filter(|_| exact_stored == Some(index)),
             };
         }
-        let explicit_prefix = unit.keys.iter().any(|key| key.starts_with(candidate));
-        if let Some(graph) = self.graph_for_unit(unit) {
+        let explicit_prefix = keys.iter().any(|key| key.starts_with(candidate));
+        if let Some(graph) = self.graph_for_unit_keys(unit, &keys) {
             let (exact, prefix) = graph.match_str(candidate);
             if exact && !explicit_prefix {
                 return MatchOutcome::Complete { variant: None };
@@ -168,45 +228,47 @@ impl Table {
     }
 
     pub(crate) fn accepts_exact(&self, unit: &Unit, spelling: &str) -> bool {
-        if unit.keys.iter().any(|key| key == spelling) {
+        let keys = self.effective_keys(unit);
+        if keys.iter().any(|key| key == spelling) {
             return true;
         }
-        if unit.keys.iter().any(|key| key.starts_with(spelling)) {
+        if keys.iter().any(|key| key.starts_with(spelling)) {
             return false;
         }
-        self.graph_for_unit(unit)
+        self.graph_for_unit_keys(unit, &keys)
             .is_some_and(|graph| graph.exact(spelling))
     }
 
     #[cfg(test)]
     pub(crate) fn hint_for_unit(&self, unit: &Unit, typed: &str) -> Option<String> {
-        if let Some(existing) = unit.keys.iter().find(|key| key.starts_with(typed)) {
+        let keys = self.effective_keys(unit);
+        if let Some(existing) = keys.iter().find(|key| key.starts_with(typed)) {
             return Some(existing.clone());
         }
-        if let Some(graph) = self.graph_for_unit(unit)
+        if let Some(graph) = self.graph_for_unit_keys(unit, &keys)
             && let Some(hint) = graph.hint(typed)
         {
             return Some(hint);
         }
-        unit.keys.first().cloned()
+        keys.into_iter().next()
     }
 
-    fn graph_for_unit(&self, unit: &Unit) -> Option<Graph> {
-        if unit.keys.is_empty() {
+    fn graph_for_unit_keys(&self, unit: &Unit, keys: &[String]) -> Option<Graph> {
+        if keys.is_empty() {
             return None;
         }
         let source = unit.reading.as_deref().unwrap_or(&unit.text);
         if let Some(kana) = self.normalize_kana(source) {
-            let graph = self.build_graph(&kana);
-            if compatible_with_keys(&graph, &unit.keys) {
+            let graph = self.build_graph_for_keys(&kana, keys);
+            if compatible_with_keys(&graph, &kana, keys) {
                 return Some(graph);
             }
         }
-        if let Some(primary) = unit.keys.first()
+        if let Some(primary) = keys.first()
             && let Some(kana) = self.recover_kana_from_romaji(primary)
         {
-            let graph = self.build_graph(&kana);
-            if compatible_with_keys(&graph, &unit.keys) {
+            let graph = self.build_graph_for_keys(&kana, keys);
+            if compatible_with_keys(&graph, &kana, keys) {
                 return Some(graph);
             }
         }
@@ -266,6 +328,45 @@ impl Table {
         key.push(first);
         key.push(second);
         self.digraphs.get(&key).map(Vec::as_slice)
+    }
+
+    fn build_graph_for_keys(&self, kana: &[char], keys: &[String]) -> Graph {
+        let mut graph = self.build_graph(kana);
+        let n = kana.len();
+        if n > 0 {
+            let last = kana[n - 1];
+            let extra_tail = match last {
+                '\u{306f}' if keys.iter().any(|key| key.ends_with("wa")) => Some("wa"),
+                '\u{3078}' if keys.iter().any(|key| key.ends_with('e')) => Some("e"),
+                '\u{3092}' if keys.iter().any(|key| key.ends_with('o')) => Some("o"),
+                _ => None,
+            };
+            if let Some(spelling) = extra_tail
+                && !graph.edges[n - 1]
+                    .iter()
+                    .any(|(existing, next)| existing == spelling && *next == n)
+            {
+                graph.edges[n - 1].push((spelling.to_owned(), n));
+            }
+        }
+        for i in 1..n {
+            if kana[i] == '\u{30fc}'
+                && let Some(prev_primary) = self.single_spellings(kana[i - 1]).first()
+                && let Some(vowel) = prev_primary
+                    .chars()
+                    .rev()
+                    .find(|ch| matches!(ch, 'a' | 'i' | 'u' | 'e' | 'o'))
+            {
+                let vowel_str = vowel.to_string();
+                if !graph.edges[i]
+                    .iter()
+                    .any(|(existing, next)| existing == &vowel_str && *next == i + 1)
+                {
+                    graph.edges[i].push((vowel_str, i + 1));
+                }
+            }
+        }
+        graph
     }
 
     fn build_graph(&self, kana: &[char]) -> Graph {
@@ -532,9 +633,39 @@ impl Graph {
     }
 }
 
-fn compatible_with_keys(graph: &Graph, keys: &[String]) -> bool {
-    keys.iter().any(|key| graph.exact(key))
-        && keys.iter().all(|key| !graph.has_strict_extension(key))
+fn compatible_with_keys(graph: &Graph, kana: &[char], keys: &[String]) -> bool {
+    let has_n_followed_by_n = kana.windows(2).any(|pair| {
+        pair[0] == '\u{3093}'
+            && matches!(
+                pair[1],
+                '\u{306a}' | '\u{306b}' | '\u{306c}' | '\u{306d}' | '\u{306e}'
+            )
+    });
+    let matched_any = keys.iter().any(|key| {
+        graph.exact(key) || (has_n_followed_by_n && graph.exact(&expand_legacy_double_n(key)))
+    });
+    matched_any && keys.iter().all(|key| !graph.has_strict_extension(key))
+}
+
+fn expand_legacy_double_n(key: &str) -> String {
+    let bytes = key.as_bytes();
+    let mut out = String::with_capacity(key.len() + 2);
+    let mut i = 0;
+    while i < bytes.len() {
+        if i + 2 < bytes.len()
+            && bytes[i] == b'n'
+            && bytes[i + 1] == b'n'
+            && matches!(bytes[i + 2], b'a' | b'i' | b'u' | b'e' | b'o' | b'y')
+            && (i == 0 || bytes[i - 1] != b'n')
+        {
+            out.push_str("nnn");
+            i += 2;
+        } else {
+            out.push(bytes[i] as char);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn valid_spellings(spellings: &[String]) -> bool {
@@ -819,8 +950,12 @@ mod tests {
     }
 
     #[test]
-    fn explicit_prefix_units_preserve_existing_keys_without_conflict() {
+    fn gboard_and_mozc_moraic_n_and_extended_ime_variants_work() {
         let table = bundled_table();
+
+        // Word-final moraic ん normalizes legacy single-n keys to canonical GBoard/Mozc `nn`
+        // so double-n (`sumimasenn`), apostrophe (`sumimasen'`), and `xn` (`sumimasexn`) all pass,
+        // while single-n stays Prefix waiting for the second `n` (or next-unit consonant elision).
         let sumimasen = ja_unit(
             "\u{3059}\u{307f}\u{307e}\u{305b}\u{3093}",
             None,
@@ -828,9 +963,84 @@ mod tests {
         );
         assert_eq!(
             table.match_unit(&sumimasen, "sumimasen"),
-            MatchOutcome::Complete { variant: Some(0) }
+            MatchOutcome::Prefix
         );
-        assert!(!table.accepts_exact(&sumimasen, "sumimasenn"));
+        assert!(table.is_single_n_elision(&sumimasen, "sumimasen"));
+        assert!(table.allows_single_n_before_key("g"));
+        assert!(!table.allows_single_n_before_key("a"));
+        assert!(!table.allows_single_n_before_key("n"));
+        assert!(!table.allows_single_n_before_key("y"));
+        for ok in ["sumimasenn", "sumimasen'", "sumimasexn", "sumimacenn"] {
+            assert!(
+                matches!(
+                    table.match_unit(&sumimasen, ok),
+                    MatchOutcome::Complete { .. }
+                ),
+                "すみません should accept {ok}"
+            );
+            assert!(table.accepts_exact(&sumimasen, ok), "exact {ok}");
+        }
+        assert_eq!(
+            table.hint_for_unit(&sumimasen, "").as_deref(),
+            Some("sumimasenn")
+        );
+
+        // こんにちは (legacy 2-n keys still unlock GBoard 3-n `konnnichiha` / `kon'nichiha` / `konnnichiwa`)
+        let konnichiwa = ja_unit(
+            "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}",
+            None,
+            &["konnichiwa", "konnitiwa", "konnichiha", "konnitiha"],
+        );
+        for ok in [
+            "konnnichiha",
+            "konnnitiha",
+            "kon'nichiha",
+            "koxnnitiha",
+            "konnnichiwa",
+            "konnnitiwa",
+            "connnitiha",
+            "konnichiwa",
+            "konnichiha",
+        ] {
+            assert!(
+                matches!(
+                    table.match_unit(&konnichiwa, ok),
+                    MatchOutcome::Complete { .. }
+                ),
+                "こんにちは should accept {ok}"
+            );
+        }
+
+        // Extended Mozc/GBoard digraphs (shya/chya/t'i/d'i/t'u/d'u/fwu/kwa/qwa) & katakana ー
+        let shashin = ja_unit(
+            "\u{5199}\u{771f}",
+            Some("\u{3057}\u{3083}\u{3057}\u{3093}"),
+            &["shashin"],
+        );
+        for ok in [
+            "shashinn",
+            "syasinn",
+            "shyashinn",
+            "shixyasinn",
+            "syashin'",
+            "shasixn",
+        ] {
+            assert!(table.accepts_exact(&shashin, ok), "写真 should accept {ok}");
+        }
+
+        let party = ja_unit(
+            "\u{30d1}\u{30fc}\u{30c6}\u{30a3}\u{30fc}",
+            Some("\u{3071}\u{30fc}\u{3066}\u{3043}\u{30fc}"),
+            &["pa-ti-"],
+        );
+        for ok in [
+            "pa-ti-", "pa-thi-", "pa-t'i-", "pa-texi-", "pa-teli-", "paatii", "paat'ii",
+        ] {
+            assert!(
+                table.accepts_exact(&party, ok),
+                "パーティー should accept {ok}"
+            );
+        }
 
         let wo = ja_unit("\u{3092}", None, &["wo", "o"]);
         assert_eq!(

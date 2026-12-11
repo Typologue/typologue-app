@@ -1,4 +1,4 @@
-import type {ModelKind} from "./bridge";
+import type {ModelHubCatalog, ModelHubSource, ModelKind} from "./bridge";
 import en from "../../shared/i18n/en.json";
 import {appearance, appearances, applyAppearance} from "./appearance";
 import zh from "../../shared/i18n/zh-CN.json";
@@ -281,6 +281,9 @@ let occurrenceReturnFocus: {key?: string; compactKey?: string; keyboard: boolean
 let overviewReturnScroll = 0;
 let savingUnfamiliar = false;
 let shortcutSettingsScroll = 0;
+let modelHubCatalog: ModelHubCatalog | undefined;
+let modelHubSource: ModelHubSource = "huggingface";
+let modelHubPollTimer = 0;
 
 const paths: Record<string, string> = {
   bookmark: "M17 3H7a2 2 0 0 0-2 2v16l7-3 7 3V5a2 2 0 0 0-2-2zm0 15-5-2.18L7 18V5h10z",
@@ -2612,9 +2615,52 @@ function renderStorage() {
       `class="${route ? "surface-button" : "primary"}" data-study-focus="resource-choose" ${changingRelease ? "disabled" : ""} ${pack ? `data-pack="${escape(pack.packId)}"`
         : modelKind ? `data-model="${modelKind}"${variant ? ` data-variant="${escape(variant)}"` : ""}` : ""}`) : "";
   const canRebuild = library!.canRebuildAnalysis ?? library!.canAnalyze;
-  return storageView(storageSnapshot, route, tools, attributions, canRebuild, cacheRebuild, resourceAction, releaseStatus, canManageModel, storageLoadFailed) +
+  return storageView(storageSnapshot, route, tools, attributions, canRebuild, cacheRebuild, resourceAction, releaseStatus, canManageModel, storageLoadFailed, modelHubCatalog, modelHubSource) +
     (cacheCleanup ? cleanupDialog(cacheCleanup, tools) : "") +
     (releaseRemoval ? releaseRemovalDialog(releaseRemoval, tools) : "");
+}
+
+function scheduleModelHubPoll() {
+  window.clearTimeout(modelHubPollTimer);
+  modelHubPollTimer = window.setTimeout(async () => {
+    try {
+      const status = await engine.getModelDownloadStatus();
+      if (modelHubCatalog) {
+        modelHubCatalog = {...modelHubCatalog, activeDownload: status};
+      }
+      if (status?.stage === "downloading" || status?.stage === "verifying") {
+        render();
+        scheduleModelHubPoll();
+      } else {
+        if (status?.stage === "completed") await loadStorage(true);
+        else render();
+      }
+    } catch (failure) {
+      console.warn("Could not poll model download status", failure);
+    }
+  }, 500);
+}
+
+async function startModelHubDownload(modelId: string) {
+  try {
+    const status = await engine.startModelDownload({modelId, source: modelHubSource});
+    if (modelHubCatalog) modelHubCatalog = {...modelHubCatalog, activeDownload: status};
+    render();
+    scheduleModelHubPoll();
+  } catch (failure) {
+    report(failure);
+  }
+}
+
+async function cancelModelHubDownload() {
+  window.clearTimeout(modelHubPollTimer);
+  try {
+    const status = await engine.cancelModelDownload();
+    if (modelHubCatalog) modelHubCatalog = {...modelHubCatalog, activeDownload: status};
+    render();
+  } catch (failure) {
+    report(failure);
+  }
 }
 
 function scheduleStorageRefresh() {
@@ -2637,11 +2683,21 @@ async function loadStorage(renderUpdate = true) {
   const current = () => request === storageRequest && (page === "resources" || storageRoutes.length > 0);
   let changed: boolean;
   try {
-    const snapshot = await engine.storageOverview();
+    const [snapshot, hub] = await Promise.all([
+      engine.storageOverview(),
+      engine.listModelHubCatalog().catch(() => undefined),
+    ]);
     if (!current()) return;
-    changed = storageLoadFailed || snapshot.generation !== storageSnapshot?.generation;
+    changed = storageLoadFailed || snapshot.generation !== storageSnapshot?.generation
+      || JSON.stringify(hub) !== JSON.stringify(modelHubCatalog);
     storageLoadFailed = false;
     storageSnapshot = snapshot;
+    if (hub) {
+      modelHubCatalog = hub;
+      if (hub.activeDownload?.stage === "downloading" || hub.activeDownload?.stage === "verifying") {
+        scheduleModelHubPoll();
+      }
+    }
   } catch (failure) {
     console.warn("Could not refresh the storage inventory", failure);
     if (!current()) return;
@@ -3373,7 +3429,11 @@ function focusTypingStripHtml() {
   const glyphs = win.items.map((item) => {
     const isSpace = item.ch === " ";
     const classes = `focus-key ${item.role}${item.wordEnd ? " word-end" : ""}${isSpace ? " space-key" : ""}`;
-    const style = item.opacity < 0.999 ? ` style="opacity:${item.opacity.toFixed(2)}"` : "";
+    const baseOpacity = item.role === "next" ? 1
+      : item.role === "done" ? (isSpace ? 0.55 : 1)
+      : (isSpace ? 0.22 : 0.36);
+    const effectiveOpacity = Math.max(0.12, Math.min(1, item.opacity * baseOpacity));
+    const style = effectiveOpacity < 0.999 ? ` style="opacity:${effectiveOpacity.toFixed(2)}"` : "";
     const text = isSpace ? "\u00b7" : escape(item.ch);
     return `<span class="${classes}"${style}>${text}</span>`;
   }).join("");
@@ -3415,12 +3475,21 @@ function paintPendingInput(advanceCaret = false) {
 
 let typingRevealFrame = 0;
 
+function syncFocusStripStickyOffset() {
+  const row = app.querySelector<HTMLElement>(".passage-top-row");
+  if (!row) return;
+  const toolbar = app.querySelector<HTMLElement>(".focus-toolbar");
+  const top = toolbar ? Math.max(0, Math.ceil(toolbar.getBoundingClientRect().height) - 1) : 0;
+  row.style.setProperty("--focus-strip-top", `${top}px`);
+}
+
 function revealTypingTarget() {
   if (!inActiveStudy()) return;
   const selected = selection;
   window.cancelAnimationFrame(typingRevealFrame);
   typingRevealFrame = window.requestAnimationFrame(() => {
     if (!inActiveStudy() || selection !== selected || practiceLeaving === selected || document.hidden) return;
+    syncFocusStripStickyOffset();
     const units = [...app.querySelectorAll<HTMLElement>("[data-typing-lines] .unit.active")]
       .filter((unit) => unit.getClientRects().length && getComputedStyle(unit).visibility === "visible");
     if (!units.length) return;
@@ -3429,7 +3498,8 @@ function revealTypingTarget() {
     const hint = units[0].querySelector(".hint")?.getBoundingClientRect();
     const viewport = window.visualViewport;
     const toolbarBottom = app.querySelector(".focus-toolbar")?.getBoundingClientRect().bottom;
-    const top = Math.max(viewport?.offsetTop ?? 0, toolbarBottom ?? 0) + 12;
+    const stripBottom = app.querySelector(".passage-top-row")?.getBoundingClientRect().bottom;
+    const top = Math.max(viewport?.offsetTop ?? 0, toolbarBottom ?? 0, stripBottom ?? 0) + 12;
     const rail = matchMedia("(max-width: 767px)").matches ? app.querySelector(".rail") : null;
     const bottom = Math.min(
       (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight),
@@ -4234,6 +4304,7 @@ function render(advanceCaret = false) {
     page === "practice" || page === "discover" ? renderLibrary() : renderAuxiliary();
   app.innerHTML = `<div class="shell ${focus ? "focus" : ""}">${focus ? "" : navigation()}<main>${error ? `<p role="alert" class="error">${escape(error)}</p>` : ""}${content}</main></div>`;
   document.documentElement.classList.toggle("standard-study", app.querySelector(".study-grid") !== null);
+  syncFocusStripStickyOffset();
   if (resourceTransfer) updateResourceProgress(app, resourceTransfer, t, locale);
   observeReadings(app);
   movePassageCaret(app, caret, advanceCaret);
@@ -6773,6 +6844,12 @@ app.addEventListener("click", (event) => {
   }
   else if (action === "storage-overview") openStorage({page: "overview"}, event.detail === 0);
   else if (action === "storage-retry") void loadStorage();
+  else if (action === "hub-source-huggingface") { modelHubSource = "huggingface"; render(); }
+  else if (action === "hub-source-modelscope") { modelHubSource = "modelscope"; render(); }
+  else if (action === "hub-download-start" && target.dataset.modelId) {
+    void startModelHubDownload(target.dataset.modelId);
+  }
+  else if (action === "hub-download-cancel") void cancelModelHubDownload();
   else if (action === "resource-choose") {
     const {model, pack, variant} = target.dataset;
     void chooseResource(event.detail === 0, target.dataset.studyFocus, pack,

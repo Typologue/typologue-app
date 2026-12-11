@@ -4,7 +4,6 @@ use std::{
     collections::{BTreeMap, HashSet},
     fs, io,
     path::Path,
-    sync::LazyLock,
 };
 
 use rusqlite::Connection;
@@ -63,7 +62,7 @@ struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     release: Option<crate::resource_install::releases::Release>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pack_language: Option<&'static str>,
+    pack_language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     model_release: Option<inference::Release>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,11 +84,6 @@ struct RecommendedPack {
     archive_sha256: String,
 }
 
-static PACK_CATALOG: LazyLock<Vec<RecommendedPack>> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../shared/configs/recommended_packs.json"))
-        .expect("bundled recommended pack catalog")
-});
-
 #[derive(Serialize)]
 #[serde(
     tag = "kind",
@@ -101,6 +95,8 @@ enum Details {
         runtime: &'static str,
         #[serde(skip_serializing_if = "Option::is_none")]
         source: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        runner_configured: Option<bool>,
     },
     Translation {
         model_entry: String,
@@ -351,10 +347,8 @@ pub fn overview(app: &Application) -> Result<Snapshot> {
                 languages: recordings::catalog(&release.root).unwrap_or_default(),
             });
         }
-        records[0].pack_language = PACK_CATALOG
-            .iter()
-            .find(|pack| pack.pack_id == release.release.pack_id)
-            .map(|pack| pack.language.as_str());
+        records[0].pack_language =
+            (release.release.languages.len() == 1).then(|| release.release.languages[0].clone());
         records[0].release = Some(release.release);
         entries.extend(records);
     }
@@ -396,6 +390,7 @@ pub fn overview(app: &Application) -> Result<Snapshot> {
         entry.details = Some(Details::LanguageModel {
             runtime: "llama.cpp",
             source: Some("managed"),
+            runner_configured: Some(inference::local_runner_configured(&app.data_root)),
         });
         entry.children = [
             ("runner", "resources.model_runner", runners),
@@ -436,6 +431,7 @@ pub fn overview(app: &Application) -> Result<Snapshot> {
             model.details = Some(Details::LanguageModel {
                 runtime: "llama.cpp",
                 source: app.platform.analysis_file_source(),
+                runner_configured: Some(true),
             });
             if analysis_files.is_some() {
                 model.children.push(Entry::new(
@@ -756,24 +752,12 @@ pub fn overview(app: &Application) -> Result<Snapshot> {
             .expect("registered storage category") += entry.size_bytes;
     }
     let generation = serde_json::to_vec(&entries).map_err(Failure::storage)?;
-    let recommended_packs = PACK_CATALOG
-        .iter()
-        .filter(|recommended| {
-            !entries
-                .iter()
-                .filter_map(|entry| entry.release.as_ref())
-                .any(|release| {
-                    release.pack_id == recommended.pack_id
-                        && release.revision >= recommended.revision
-                })
-        })
-        .collect();
     Ok(Snapshot {
         generation: format!("{:x}", Sha256::digest(generation)),
         total_bytes: categories.values().sum(),
         categories,
         entries,
-        recommended_packs,
+        recommended_packs: Vec::new(),
         compaction_pending,
     })
 }

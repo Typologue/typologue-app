@@ -236,28 +236,106 @@
     return dfs(0, 0);
   }
 
-  function compatibleWithKeys(graph, keys) {
-    return keys.some((key) => matchGraph(graph, key).exact)
-      && keys.every((key) => !matchGraph(graph, key).prefix);
+  function buildGraphForKeys(rules, kana, keys) {
+    const graph = buildGraph(rules, kana);
+    const n = kana.length;
+    if (n > 0 && keys && keys.length) {
+      const last = kana[n - 1];
+      let extraTail = null;
+      if (last === "\u306f" && keys.some((k) => k.endsWith("wa"))) extraTail = "wa";
+      else if (last === "\u3078" && keys.some((k) => k.endsWith("e"))) extraTail = "e";
+      else if (last === "\u3092" && keys.some((k) => k.endsWith("o"))) extraTail = "o";
+      if (extraTail && !graph.edges[n - 1].some(([s, next]) => s === extraTail && next === n)) {
+        graph.edges[n - 1].push([extraTail, n]);
+      }
+    }
+    const single = rules.single || {};
+    for (let i = 1; i < n; i++) {
+      if (kana[i] === "\u30fc") {
+        const prevPrimary = (single[kana[i - 1]] || [])[0] || "";
+        const match = prevPrimary.match(/[aiueo](?=[^aiueo]*$)/);
+        if (match && !graph.edges[i].some(([s, next]) => s === match[0] && next === i + 1)) {
+          graph.edges[i].push([match[0], i + 1]);
+        }
+      }
+    }
+    return graph;
+  }
+
+  function expandLegacyDoubleN(key) {
+    let out = "";
+    for (let i = 0; i < key.length; ) {
+      if (i + 2 < key.length && key[i] === "n" && key[i + 1] === "n"
+          && "aiueoy".includes(key[i + 2]) && (i === 0 || key[i - 1] !== "n")) {
+        out += "nnn";
+        i += 2;
+      } else {
+        out += key[i];
+        i++;
+      }
+    }
+    return out;
+  }
+
+  function unitEndsWithMoraicN(rules, unit, keys) {
+    if (!rules || !unit) return false;
+    const moraicN = rules.moraicN.kana;
+    const source = unit.reading || unit.text || "";
+    const kana = normalizeKana(rules, source);
+    if (kana) return kana[kana.length - 1] === moraicN;
+    if (keys && keys[0]) {
+      const recovered = recoverKanaFromRomaji(rules, keys[0]);
+      if (recovered) return recovered[recovered.length - 1] === moraicN;
+    }
+    return false;
+  }
+
+  function effectiveKeys(rules, unit, keys) {
+    if (!keys || !keys.length) return [];
+    if (!rules) return keys;
+    const endsWithN = unitEndsWithMoraicN(rules, unit, keys);
+    if (!endsWithN) return keys;
+    const out = [];
+    for (const key of keys) {
+      const normalized = key.endsWith("n") && !key.endsWith("nn") && !key.endsWith("xn")
+        ? key + "n"
+        : key;
+      if (!out.includes(normalized)) out.push(normalized);
+    }
+    return out;
+  }
+
+  function compatibleWithKeys(graph, kana, keys) {
+    let hasNBeforeN = false;
+    for (let i = 0; i + 1 < kana.length; i++) {
+      if (kana[i] === "\u3093" && "\u306a\u306b\u306c\u306d\u306e".includes(kana[i + 1])) {
+        hasNBeforeN = true;
+        break;
+      }
+    }
+    const matchedAny = keys.some((key) =>
+      matchGraph(graph, key).exact || (hasNBeforeN && matchGraph(graph, expandLegacyDoubleN(key)).exact));
+    return matchedAny && keys.every((key) => !matchGraph(graph, key).prefix);
   }
 
   function graphForUnit(rules, unit, keys) {
     if (!rules || !unit || !keys || !keys.length) return null;
+    const eff = effectiveKeys(rules, unit, keys);
     const source = unit.reading || unit.text || "";
-    const cacheKey = source + "\0" + keys.join("\x1f");
+    const cacheKey = source + "\0" + eff.join("\x1f");
     const {graphs} = ruleState(rules);
     if (graphs.has(cacheKey)) return graphs.get(cacheKey);
     let result = null;
     const kana = normalizeKana(rules, source);
     if (kana) {
-      const candidate = buildGraph(rules, kana);
-      if (compatibleWithKeys(candidate, keys)) result = candidate;
+      const candidate = buildGraphForKeys(rules, kana, eff);
+      if (compatibleWithKeys(candidate, kana, eff)) result = candidate;
     }
-    if (!result && keys[0]) {
-      const recovered = recoverKanaFromRomaji(rules, keys[0]);
+    if (!result && eff[0]) {
+      const recovered = recoverKanaFromRomaji(rules, eff[0]);
       if (recovered) {
-        const candidate = buildGraph(rules, recovered);
-        if (compatibleWithKeys(candidate, keys)) result = candidate;
+        const candidate = buildGraphForKeys(rules, recovered, eff);
+        if (compatibleWithKeys(candidate, recovered, eff)) result = candidate;
       }
     }
     if (graphs.size > 4096) graphs.clear();
@@ -265,9 +343,29 @@
     return result;
   }
 
+  function acceptsExact(rules, unit, keys, spelling) {
+    const eff = effectiveKeys(rules, unit, keys);
+    if (eff.includes(spelling)) return true;
+    if (eff.some((k) => k.startsWith(spelling))) return false;
+    const graph = graphForUnit(rules, unit, keys);
+    return graph ? matchGraph(graph, spelling).exact : false;
+  }
+
+  function isSingleNElision(rules, unit, keys, typed) {
+    if (!typed || !typed.endsWith("n") || !unitEndsWithMoraicN(rules, unit, keys)) return false;
+    if (acceptsExact(rules, unit, keys, typed)) return false;
+    return acceptsExact(rules, unit, keys, typed + "n");
+  }
+
+  function allowsSingleNBeforeKey(rules, key) {
+    return typeof key === "string" && key.length === 1 && key >= "a" && key <= "z"
+      && !rules.moraicN.singleBeforeExcludeInitials.includes(key);
+  }
+
   function hint(unit, keys, typed, romajiRules) {
     if (!keys || !keys.length) return undefined;
-    const direct = keys.find((key) => key.startsWith(typed));
+    const eff = romajiRules ? effectiveKeys(romajiRules, unit, keys) : keys;
+    const direct = eff.find((key) => key.startsWith(typed));
     if (direct !== undefined) return direct;
     if (romajiRules && typed) {
       const graph = graphForUnit(romajiRules, unit, keys);
@@ -276,7 +374,7 @@
         if (dynamic !== null) return dynamic;
       }
     }
-    return keys[0];
+    return eff[0];
   }
 
   function match(checkpoint, pendingKeys, target, mode, sentences, inputKeys, collect, romajiRules) {
@@ -301,17 +399,21 @@
 
       const current = sentences[sentence].units[unit];
       const foldCase = !ime && (target !== "ko" || !/[^\x00-\x7f]/.test(current.text));
-      const candidate = typed + (foldCase ? key.toLowerCase() : key);
+      const foldedKey = foldCase ? key.toLowerCase() : key;
+      const candidate = typed + foldedKey;
       const normalized = ime ? candidate.normalize("NFC") : candidate;
-      const keys = keysAt();
-      const variant = keys.indexOf(normalized);
-      const explicitPrefix = variant < 0 && keys.some((spelling) => spelling.startsWith(normalized));
-      let matchedComplete = variant >= 0;
+      const rawKeys = keysAt();
+      const keys = activeRomaji ? effectiveKeys(activeRomaji, current, rawKeys) : rawKeys;
+      const effVariant = keys.indexOf(normalized);
+      const rawVariant = rawKeys.indexOf(normalized);
+      const explicitPrefix = effVariant < 0 && keys.some((spelling) => spelling.startsWith(normalized));
+      let matchedComplete = effVariant >= 0;
       let matchedPrefix = explicitPrefix;
-      let matchedSpelling = null;
+      let matchedSpelling = matchedComplete && (rawVariant < 0 || rawVariant !== effVariant) ? normalized : null;
+      let variant = matchedSpelling === null ? rawVariant : -1;
 
       if (!matchedComplete && activeRomaji) {
-        const graph = graphForUnit(activeRomaji, current, keys);
+        const graph = graphForUnit(activeRomaji, current, rawKeys);
         if (graph) {
           const outcome = matchGraph(graph, normalized);
           if (outcome.exact && !explicitPrefix) {
@@ -319,6 +421,76 @@
             matchedSpelling = normalized;
           } else if (outcome.prefix) {
             matchedPrefix = true;
+          }
+        }
+      }
+
+      if (!matchedComplete && !matchedPrefix && activeRomaji
+          && isSingleNElision(activeRomaji, current, rawKeys, typed)
+          && allowsSingleNBeforeKey(activeRomaji, foldedKey)) {
+        const units = sentences[sentence].units;
+        const nextIdx = unit + 1;
+        const nextUnit = units[nextIdx];
+        const nextRawKeys = nextUnit ? (inputKeys?.[sentence]?.[nextIdx] ?? nextUnit.keys ?? []) : [];
+        if (nextUnit && nextRawKeys.length) {
+          const nextEffKeys = effectiveKeys(activeRomaji, nextUnit, nextRawKeys);
+          const nextEffVar = nextEffKeys.indexOf(foldedKey);
+          const nextRawVar = nextRawKeys.indexOf(foldedKey);
+          const nextExpPrefix = nextEffVar < 0 && nextEffKeys.some((s) => s.startsWith(foldedKey));
+          let nextComplete = nextEffVar >= 0;
+          let nextPrefix = nextExpPrefix;
+          let nextSpelling = nextComplete && (nextRawVar < 0 || nextRawVar !== nextEffVar) ? foldedKey : null;
+          let nextVariant = nextSpelling === null ? nextRawVar : -1;
+          if (!nextComplete) {
+            const nextGraph = graphForUnit(activeRomaji, nextUnit, nextRawKeys);
+            if (nextGraph) {
+              const out = matchGraph(nextGraph, foldedKey);
+              if (out.exact && !nextExpPrefix) {
+                nextComplete = true;
+                nextSpelling = foldedKey;
+              } else if (out.prefix) {
+                nextPrefix = true;
+              }
+            }
+          }
+          if (nextComplete || nextPrefix) {
+            if (collect) {
+              completed.push({
+                unit,
+                variant: 0,
+                spelling: typed,
+                mistakes: tailMistakes,
+              });
+              imeOffsets = [];
+            }
+            tailMistakes = 0;
+            lastRejected = false;
+            typed = "";
+            unit = nextIdx;
+            if (nextComplete) {
+              if (collect) {
+                completed.push({
+                  unit,
+                  variant: nextVariant >= 0 ? nextVariant : 0,
+                  ...(nextSpelling !== null && {spelling: nextSpelling}),
+                  mistakes: 0,
+                });
+              }
+              acceptedDelta++;
+              unit++;
+              while (sentence < sentences.length) {
+                const sUnits = sentences[sentence].units;
+                while (unit < sUnits.length && !keysAt().length) unit++;
+                if (unit < sUnits.length) break;
+                sentence++;
+                unit = 0;
+              }
+              complete = sentence === sentences.length;
+            } else {
+              acceptedDelta++;
+              typed = foldedKey;
+            }
+            continue;
           }
         }
       }
@@ -430,14 +602,23 @@
       let opacity = 1;
       if (item.role !== "next") {
         if (clippedLeft) {
-          if (offset === 0) opacity = Math.min(opacity, 0.24);
-          else if (offset === 1) opacity = Math.min(opacity, 0.56);
-          else if (offset === 2 && limit >= 10) opacity = Math.min(opacity, 0.8);
+          if (limit < 10) {
+            if (offset === 0) opacity = Math.min(opacity, 0.32);
+          } else {
+            if (offset === 0) opacity = Math.min(opacity, 0.24);
+            else if (offset === 1) opacity = Math.min(opacity, 0.56);
+            else if (offset === 2) opacity = Math.min(opacity, 0.8);
+          }
         }
         if (clippedRight) {
-          if (distRight === 0) opacity = Math.min(opacity, 0.24);
-          else if (distRight === 1) opacity = Math.min(opacity, 0.56);
-          else if (distRight === 2 && limit >= 10) opacity = Math.min(opacity, 0.8);
+          if (limit < 10) {
+            if (distRight === 0) opacity = Math.min(opacity, 0.32);
+            else if (distRight === 1) opacity = Math.min(opacity, 0.65);
+          } else {
+            if (distRight === 0) opacity = Math.min(opacity, 0.24);
+            else if (distRight === 1) opacity = Math.min(opacity, 0.56);
+            else if (distRight === 2) opacity = Math.min(opacity, 0.8);
+          }
         }
       }
       visible.push({

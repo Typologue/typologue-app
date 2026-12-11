@@ -514,6 +514,35 @@ impl Checkpoint {
                     return Ok(false);
                 }
                 crate::romaji::MatchOutcome::Rejected => {
+                    if table.is_single_n_elision(unit, &self.typed)
+                        && table.allows_single_n_before_key(&key)
+                        && let Some(next_unit) =
+                            lesson.sentences[self.sentence].units.get(self.unit + 1)
+                        && !profile.keys(next_unit).is_empty()
+                    {
+                        match table.match_unit(next_unit, &key) {
+                            crate::romaji::MatchOutcome::Complete { .. } => {
+                                self.skipped.remove(&(self.sentence, self.unit));
+                                self.finish_unit(lesson);
+                                self.skipped.remove(&(self.sentence, self.unit));
+                                self.accepted = self.accepted.checked_add(1).ok_or_else(|| {
+                                    Failure::storage("practice input total exhausted")
+                                })?;
+                                self.finish_unit(lesson);
+                                return Ok(false);
+                            }
+                            crate::romaji::MatchOutcome::Prefix => {
+                                self.skipped.remove(&(self.sentence, self.unit));
+                                self.finish_unit(lesson);
+                                self.typed = key.into_owned();
+                                self.accepted = self.accepted.checked_add(1).ok_or_else(|| {
+                                    Failure::storage("practice input total exhausted")
+                                })?;
+                                return Ok(false);
+                            }
+                            crate::romaji::MatchOutcome::Rejected => {}
+                        }
+                    }
                     self.record_mistakes(1)?;
                     return Ok(true);
                 }

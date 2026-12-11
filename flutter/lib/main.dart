@@ -8436,6 +8436,94 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
     );
   }
 
+  Widget pinnedFocusStripBar(bool compact) {
+    final authoritativeLine = lineIndex;
+    final bar = ListenableBuilder(
+      listenable: passageChanges,
+      builder: (context, _) {
+        final projected = projectedTyping.value ?? visualCursor(checkpoint!);
+        final flash = typingError.value;
+        final rejected =
+            flash != null &&
+            identical(flash.selection, selection) &&
+            (flash.session == null ||
+                flash.session == checkpoint?['sessionId']) &&
+            flash.sentence == projected.sentence &&
+            flash.unit == projected.unit;
+        final readingCentre = projected.sentence.clamp(0, sentences.length - 1);
+        final focusSentence = sentences[readingCentre];
+        final focusUnits = objects(focusSentence['units']);
+        final focusKeys = [
+          for (final (pos, u) in focusUnits.indexed)
+            inputKeys(u, readingCentre, pos),
+        ];
+        final activePos = projected.complete
+            ? focusUnits.length
+            : projected.unit;
+        final activeHint = !projected.complete && activePos < focusUnits.length
+            ? inputHint(
+                    focusUnits[activePos],
+                    focusKeys[activePos],
+                    projected.typed,
+                  ) ??
+                  ''
+            : '';
+        final stripWindow = TypingSequenceWindow.compute(
+          unitKeys: focusKeys,
+          activeUnit: activePos,
+          typed: projected.typed,
+          activeHint: activeHint,
+          maxChars: compact ? 6 : 12,
+        );
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: FocusTypingStrip(
+                window: stripWindow,
+                compact: compact,
+                rejected: rejected,
+              ),
+            ),
+            if (canSpeakAt(authoritativeLine)) ...[
+              const SizedBox(width: 10),
+              speaker(),
+            ],
+          ],
+        );
+      },
+    );
+    final aligned = !focus && !compact
+        ? Row(
+            children: [
+              Expanded(flex: 185, child: bar),
+              const SizedBox(width: 22),
+              const Spacer(flex: 100),
+            ],
+          )
+        : bar;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.background,
+        border: Border(bottom: BorderSide(color: palette.border)),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: focus ? 865 : 1240),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              compact ? 15 : 28,
+              focus ? 4 : (compact ? 10 : 12),
+              compact ? 15 : 28,
+              compact ? 8 : 10,
+            ),
+            child: aligned,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget passage(
     bool compact, {
     required bool showSentence,
@@ -8479,52 +8567,10 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
                 0,
                 sentences.length - 1,
               );
-              final focusSentence = sentences[readingCentre];
-              final focusUnits = objects(focusSentence['units']);
-              final focusKeys = [
-                for (final (pos, u) in focusUnits.indexed)
-                  inputKeys(u, readingCentre, pos),
-              ];
-              final activePos = cursor.complete ? focusUnits.length : cursor.unit;
-              final activeHint = !cursor.complete && activePos < focusUnits.length
-                  ? inputHint(
-                          focusUnits[activePos],
-                          focusKeys[activePos],
-                          cursor.typed,
-                        ) ??
-                        ''
-                  : '';
-              final stripWindow = TypingSequenceWindow.compute(
-                unitKeys: focusKeys,
-                activeUnit: activePos,
-                typed: cursor.typed,
-                activeHint: activeHint,
-                maxChars: compact ? 6 : 12,
-              );
-              final stripRow = Padding(
-                padding: EdgeInsets.only(bottom: compact ? 10 : 14),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: FocusTypingStrip(
-                        window: stripWindow,
-                        compact: compact,
-                        rejected: cursor.rejected,
-                      ),
-                    ),
-                    if (canSpeakAt(authoritativeLine)) ...[
-                      const SizedBox(width: 10),
-                      speaker(),
-                    ],
-                  ],
-                ),
-              );
               final visible = visibleLines(readingCentre).toList();
               final lines = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  stripRow,
                   ...visible.indexed.map((row) {
                     final (offset, (index, entry)) = row;
                     final name = dialogueSpeaker(
@@ -9683,6 +9729,7 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
           }
           final reviewView = studyView && reviewingPassage;
           final focusHeader = focus && studying;
+          final showPinnedStrip = studyView && !complete && !reviewView;
           final overviewStart =
               personalEntry == null &&
                   drill == null &&
@@ -9795,6 +9842,8 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
                                     padding: padding.copyWith(bottom: 12),
                                     child: studyHeader(compact),
                                   ),
+                                if (showPinnedStrip)
+                                  pinnedFocusStripBar(compact),
                                 Expanded(
                                   child: SingleChildScrollView(
                                     key: overview || nextLesson != null
@@ -9803,8 +9852,8 @@ class _TypologueState extends State<Typologue> with WidgetsBindingObserver {
                                           )
                                         : null,
                                     controller: scroll,
-                                    padding: focusHeader
-                                        ? padding.copyWith(top: 0)
+                                    padding: focusHeader || showPinnedStrip
+                                        ? padding.copyWith(top: 12)
                                         : padding,
                                     child: frame,
                                   ),

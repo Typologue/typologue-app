@@ -123,6 +123,34 @@ export interface StorageOverview {
   }[];
   compactionPending?: boolean;
 }
+export type ModelHubSource = "huggingface" | "modelscope";
+export interface ModelHubEntry {
+  id: string;
+  title: string;
+  filename: string;
+  descriptionKey: string;
+  sizeBytes: number;
+  huggingfaceUrl: string;
+  modelscopeUrl: string;
+}
+export interface ModelDownloadStatus {
+  downloadId: string;
+  modelId: string;
+  title: string;
+  source: ModelHubSource;
+  stage: "downloading" | "verifying" | "completed" | "failed" | "cancelled";
+  downloadedBytes: number;
+  totalBytes: number;
+  error?: string;
+  releaseId?: string;
+}
+export interface ModelHubCatalog {
+  canDownload: boolean;
+  runnerConfigured: boolean;
+  sources: ModelHubSource[];
+  models: ModelHubEntry[];
+  activeDownload?: ModelDownloadStatus | null;
+}
 export type ModelKind = "languageModel" | "translationModel" | "speechModel";
 export interface ResourceImportProgress {
   stage: "staging" | "verifying" | "publishing" | "removingOriginal";
@@ -550,6 +578,11 @@ export const engine = {
     invoke<TaskModelRoutingConfig>("saveTaskModelRoutes", config),
   resolveWordSpelling: (request: WordSpellingRequest) =>
     invoke<WordSpellingResult>("resolveWordSpelling", request),
+  listModelHubCatalog: () => invoke<ModelHubCatalog>("listModelHubCatalog", {}),
+  startModelDownload: (request: {modelId: string; source: ModelHubSource; customUrl?: string}) =>
+    invoke<ModelDownloadStatus>("startModelDownload", request),
+  getModelDownloadStatus: () => invoke<ModelDownloadStatus | null>("getModelDownloadStatus", {}),
+  cancelModelDownload: () => invoke<ModelDownloadStatus | null>("cancelModelDownload", {}),
 };
 import type {StoredPreferences, StudyPreferences} from "./preferences";
 

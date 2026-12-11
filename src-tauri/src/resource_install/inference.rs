@@ -212,7 +212,9 @@ impl Family {
 
     fn notice(self, notice: &str) -> Result<(String, Option<String>)> {
         match self {
-            Self::Inference => Ok((parse_notice(notice, companion_notice())?, None)),
+            Self::Inference => parse_notice(notice, companion_notice())
+                .or_else(|_| parse_notice(notice, "Typologue GGUF language model v1"))
+                .map(|title| (title, None)),
             Self::MobileInference => Ok((
                 parse_notice(notice, "Typologue GGUF language model v1")?,
                 None,
@@ -250,6 +252,146 @@ fn companion_notice() -> &'static str {
         ("macos", "aarch64") => "Typologue offline inference companion for macOS aarch64",
         _ => "Typologue offline inference companion for Linux x86_64, glibc 2.35 or later",
     }
+}
+
+pub fn local_runner_configured(data: &Path) -> bool {
+    if cfg!(typologue_mobile_inference) {
+        return true;
+    }
+    if env::var_os("TYPOLOGUE_LLAMA_COMPLETION").is_some()
+        || env::var_os("TYPOLOGUE_LLAMA_SERVER").is_some()
+    {
+        return true;
+    }
+    let candidates = [
+        if cfg!(windows) {
+            "llama-server.exe"
+        } else {
+            "llama-server"
+        },
+        RUNNER,
+        #[cfg(target_os = "linux")]
+        LINUX_AVX2_RUNNER,
+    ];
+    let mut dirs = vec![data.join("inference")];
+    if let Ok(exe) = env::current_exe()
+        && let Some(parent) = exe.parent()
+    {
+        dirs.push(parent.join("inference"));
+        dirs.push(parent.to_path_buf());
+    }
+    if let Ok(Some((active_dir, _))) = load_active(data) {
+        dirs.push(active_dir);
+    }
+    for dir in dirs {
+        for name in candidates {
+            if is_companion_executable(&dir.join(name)) {
+                return true;
+            }
+        }
+    }
+    if let Some(path_var) = env::var_os("PATH") {
+        for dir in env::split_paths(&path_var) {
+            for name in candidates {
+                if is_companion_executable(&dir.join(name)) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn install_gguf_file(root: &Path, source: &Path, filename: &str) -> Result<Installed> {
+    let family = INFERENCE_FAMILY;
+    family.require_host()?;
+    let safe_name = filename
+        .rsplit(['/', '\\'])
+        .next()
+        .filter(|name| {
+            (6..=100).contains(&name.len())
+                && name.ends_with(".gguf")
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+                && !name.starts_with('.')
+        })
+        .ok_or_else(|| Failure::invalid("invalid GGUF model filename"))?;
+
+    let mut file = File::open(source).map_err(Failure::storage)?;
+    let length = file.metadata().map_err(Failure::storage)?.len();
+    if !(4..=MAX_ARCHIVE).contains(&length) {
+        return Err(Failure::invalid(
+            "GGUF model file is outside the supported size range",
+        ));
+    }
+    compatibility::weights(&mut file, length)?;
+
+    let registry = Registry::open(root, family)?;
+    let temporary = registry.directory.join(format!(".stage-{}", new_token()?));
+    private_directory(&temporary)?;
+    drop(registry);
+    let mut cleanup = Staging(Some(temporary.clone()));
+    private_directory(&temporary.join("licenses"))?;
+
+    file.seek(SeekFrom::Start(0)).map_err(Failure::storage)?;
+    let model_out = open_output(&temporary.join(MODEL), false)?;
+    let mut writer = io::BufWriter::new(model_out);
+    let model_hash = digest(&mut file.take(length), Some(&mut writer), length)?;
+    writer.flush().map_err(Failure::storage)?;
+    writer.get_ref().sync_all().map_err(Failure::storage)?;
+
+    let notice_text = format!("Typologue GGUF language model v1\nWeights file {safe_name}\n");
+    let (title, _) = family.notice(&notice_text)?;
+    let notice_hash = format!("{:x}", Sha256::digest(notice_text.as_bytes()));
+    {
+        let mut out = open_output(&temporary.join(NOTICE), false)?;
+        out.write_all(notice_text.as_bytes())
+            .map_err(Failure::storage)?;
+        out.sync_all().map_err(Failure::storage)?;
+    }
+
+    let mut sums = BTreeMap::new();
+    sums.insert(NOTICE, notice_hash.clone());
+    sums.insert(MODEL, model_hash.clone());
+    let sums_text = format!("{notice_hash}  {NOTICE}\n{model_hash}  {MODEL}\n");
+    {
+        let mut out = open_output(&temporary.join(SUMS), false)?;
+        out.write_all(sums_text.as_bytes())
+            .map_err(Failure::storage)?;
+        out.sync_all().map_err(Failure::storage)?;
+    }
+
+    let fp = fingerprint(family, &sums);
+    let total_bytes = length + notice_text.len() as u64 + sums_text.len() as u64;
+    let registry = Registry::open(root, family)?;
+    let destination = registry.directory.join(&fp);
+    let already_installed = match fs::symlink_metadata(&destination) {
+        Ok(_) => true,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(error) => return Err(Failure::storage(error)),
+    };
+    if !already_installed {
+        fs::rename(&temporary, &destination).map_err(Failure::storage)?;
+        cleanup.0 = None;
+    }
+    #[cfg(unix)]
+    sync_published_release(root, &registry.directory, &destination).map_err(Failure::storage)?;
+    registry.select(&fp, None)?;
+
+    Ok(Installed {
+        kind: family.kind(),
+        release_id: format!("{}{fp}", family.prefix()),
+        fingerprint: fp,
+        title,
+        installed_bytes: total_bytes,
+        already_installed,
+        source_outcome: SourceOutcome::NotRequested,
+        restart_required: !family.overridden(),
+        direction: None,
+        language: None,
+        runner_configured: Some(local_runner_configured(root)),
+    })
 }
 
 pub fn speech_supported() -> bool {
@@ -380,23 +522,44 @@ pub struct Preview {
     includes_executable: Option<bool>,
 }
 
+impl Preview {
+    pub(super) fn from_installed(token: &str, filename: &str, installed: &Installed) -> Self {
+        Self {
+            kind: installed.kind,
+            token: token.to_owned(),
+            filename: filename.to_owned(),
+            source_bytes: installed.installed_bytes,
+            estimated_installed_bytes: installed.installed_bytes,
+            can_delete_original: false,
+            original_removal: None,
+            title: installed.title.clone(),
+            fingerprint: installed.fingerprint.clone(),
+            existing_release: installed.already_installed,
+            direction: installed.direction.clone(),
+            language: installed.language.clone(),
+            runner_configured: installed.runner_configured,
+            includes_executable: Some(false),
+        }
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Installed {
-    kind: Kind,
-    release_id: String,
-    fingerprint: String,
-    title: String,
-    installed_bytes: u64,
-    already_installed: bool,
-    source_outcome: SourceOutcome,
-    restart_required: bool,
+    pub kind: Kind,
+    pub release_id: String,
+    pub fingerprint: String,
+    pub title: String,
+    pub installed_bytes: u64,
+    pub already_installed: bool,
+    pub source_outcome: SourceOutcome,
+    pub restart_required: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    direction: Option<String>,
+    pub direction: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    language: Option<String>,
+    pub language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    runner_configured: Option<bool>,
+    pub runner_configured: Option<bool>,
 }
 
 pub(super) struct Staged {
@@ -924,7 +1087,15 @@ fn parse_sums(family: Family, text: &str) -> Result<BTreeMap<&'static str, Strin
     let complete = match family {
         Family::Translation => translation::complete(&checksums),
         Family::Speech => speech::complete(&checksums),
-        _ => checksums.len() == family.payloads().len(),
+        Family::Inference => {
+            checksums.len() == family.payloads().len()
+                || (checksums.contains_key(MODEL)
+                    && checksums.contains_key(NOTICE)
+                    && checksums
+                        .keys()
+                        .all(|k| matches!(*k, MODEL | NOTICE | QWEN_LICENSE)))
+        }
+        Family::MobileInference => checksums.len() == family.payloads().len(),
     };
     if !complete {
         return Err(Failure::pack("incomplete model SHA256SUMS"));
@@ -951,7 +1122,9 @@ fn parse_notice(notice: &str, header: &str) -> Result<String> {
     Ok(match weights {
         "qwen2.5-0.5b-instruct-q4_k_m" => "Qwen2.5-0.5B".to_owned(),
         "qwen2.5-1.5b-instruct-q4_k_m" => "Qwen2.5-1.5B".to_owned(),
-        "Qwen_Qwen3-4B-Instruct-2507-Q4_K_M" => "Qwen3-4B-Instruct-2507".to_owned(),
+        "Qwen_Qwen3-4B-Instruct-2507-Q4_K_M" | "Qwen3-4B-Instruct-2507-Q4_K_M" => {
+            "Qwen3-4B-Instruct-2507".to_owned()
+        }
         _ => weights.to_owned(),
     })
 }
